@@ -1,0 +1,203 @@
+/* ApeGuard web UI: vanilla JS, no bundler. All server text is inserted with textContent (never innerHTML). */
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const state = { wallet: null, analysis: null, mint: "", amount: 0.1, timer: null };
+
+  /* ---------- wallet (wallet-standard discovery + Phantom fallback) ---------- */
+  const standardWallets = [];
+  const register = (...ws) => { for (const w of ws) if (w.features && w.features["standard:connect"] && !standardWallets.includes(w)) standardWallets.push(w); };
+  window.addEventListener("wallet-standard:register-wallet", (e) => { try { e.detail({ register }); } catch (_) {} });
+  try { window.dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: Object.freeze({ register }) })); } catch (_) {}
+
+  const b58 = (bytes) => new solanaWeb3.PublicKey(bytes).toBase58();
+  const solanaWallets = () => standardWallets.filter((w) => w.chains.some((c) => c.startsWith("solana:")) && w.features["solana:signAndSendTransaction"]);
+
+  async function connect() {
+    const std = solanaWallets().find((w) => /phantom/i.test(w.name)) || solanaWallets()[0];
+    if (std) {
+      const { accounts } = await std.features["standard:connect"].connect();
+      const account = accounts[0];
+      state.wallet = { kind: "standard", wallet: std, account, address: account.address || b58(account.publicKey), name: std.name };
+    } else if (window.phantom && window.phantom.solana) {
+      const r = await window.phantom.solana.connect();
+      state.wallet = { kind: "phantom", provider: window.phantom.solana, address: r.publicKey.toString(), name: "Phantom" };
+    } else {
+      throw new Error("No Solana wallet found. Install Phantom (or any wallet-standard wallet) and reload.");
+    }
+    renderWallet();
+  }
+
+  async function signAndSend(txB64) {
+    const bytes = Uint8Array.from(atob(txB64), (c) => c.charCodeAt(0));
+    const tx = solanaWeb3.VersionedTransaction.deserialize(bytes);
+    // Client-side sanity check before the wallet prompt: the fee payer must be the connected wallet.
+    if (tx.message.staticAccountKeys[0].toBase58() !== state.wallet.address) throw new Error("Transaction fee payer is not your wallet, refusing to sign.");
+    if (state.wallet.kind === "standard") {
+      const f = state.wallet.wallet.features["solana:signAndSendTransaction"];
+      const [out] = await f.signAndSendTransaction({ account: state.wallet.account, transaction: bytes, chain: "solana:mainnet" });
+      return b58(out.signature);
+    }
+    const r = await state.wallet.provider.signAndSendTransaction(tx);
+    return r.signature;
+  }
+
+  function renderWallet() {
+    $("walletAddr").textContent = state.wallet ? `${state.wallet.name}: ${state.wallet.address.slice(0, 4)}…${state.wallet.address.slice(-4)}` : "";
+    $("connectBtn").textContent = state.wallet ? "Connected" : "Connect wallet";
+    updatePrepare();
+  }
+
+  /* ---------- status ---------- */
+  const status = (msg, err) => { const s = $("status"); s.hidden = !msg; s.textContent = msg || ""; s.className = "status" + (err ? " err" : ""); };
+
+  /* ---------- rendering ---------- */
+  const factById = () => Object.fromEntries(state.analysis.facts.map((f) => [f.id, f]));
+  const srcById = () => Object.fromEntries(state.analysis.sources.map((s) => [s.id, s]));
+
+  function chips(parent, ids) {
+    const facts = factById();
+    for (const id of ids) {
+      const f = facts[id];
+      const c = el("span", "chip", id);
+      c.title = f ? `${f.label}: ${f.display}` : id;
+      c.addEventListener("click", () => {
+        document.querySelectorAll("tr.hl").forEach((r) => r.classList.remove("hl"));
+        const row = document.getElementById("fact-" + id);
+        if (row) { row.classList.add("hl"); row.scrollIntoView({ behavior: "smooth", block: "center" }); }
+      });
+      parent.appendChild(c);
+    }
+  }
+
+  /** Text with [F#] markers -> text nodes + clickable chips. */
+  function withChips(parent, text) {
+    const re = /\[(F\d+)\]/g; let last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+      chips(parent, [m[1]]);
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+  }
+
+  function render(a) {
+    state.analysis = a;
+    $("result").hidden = false;
+    const card = $("verdictCard");
+    card.className = "card verdict " + a.verdict;
+    $("badge").textContent = a.verdict;
+    $("tokenName").textContent = a.name ? `${a.name} (${a.symbol})` : "Token";
+    $("tokenMint").textContent = a.mint;
+    const n = (s) => a.rules.filter((r) => r.status === s).length;
+    $("vline").textContent = a.verdict === "PASS"
+      ? `Every policy rule that could be checked passed (${n("pass")} pass${n("pending") ? `, ${n("pending")} pending the swap quote` : ""}).`
+      : a.verdict === "WARN" ? `No blocking rule failed, but ${n("warn")} rule(s) raised a warning.`
+      : `Blocked: ${n("block")} rule(s) failed${n("missing") ? ` and ${n("missing")} could not be checked (missing data blocks by default)` : ""}. ApeGuard will not build a swap.`;
+
+    const ul = $("rules"); ul.replaceChildren();
+    for (const r of a.rules) {
+      const li = el("li");
+      li.appendChild(el("span", "pill " + r.status, r.status.toUpperCase()));
+      const t = el("div", "rtext");
+      t.appendChild(el("span", "rname", r.rule));
+      t.appendChild(document.createTextNode(r.text));
+      chips(t, r.factIds);
+      li.appendChild(t); ul.appendChild(li);
+    }
+
+    $("narrativeWrap").hidden = !a.narrative;
+    if (a.narrative) { const nEl = $("narrative"); nEl.replaceChildren(); withChips(nEl, a.narrative); }
+
+    const tb = $("facts").querySelector("tbody"); tb.replaceChildren();
+    const srcs = srcById();
+    for (const f of a.facts) {
+      const tr = el("tr"); tr.id = "fact-" + f.id;
+      tr.appendChild(el("td", "mono", f.id));
+      tr.appendChild(el("td", "", f.label));
+      const v = el("td", "", f.display); if (f.partial) v.appendChild(el("span", "partial", "PARTIAL")); tr.appendChild(v);
+      const s = srcs[f.sourceId]; const sd = el("td");
+      if (s) {
+        if (/^https?:/.test(s.url)) { const l = el("a", "", s.endpoint); l.href = s.url; l.target = "_blank"; l.rel = "noopener"; sd.appendChild(l); } else sd.appendChild(el("span", "", s.endpoint));
+        if (f.path) sd.appendChild(el("div", "path", f.path));
+      }
+      tr.appendChild(sd); tb.appendChild(tr);
+    }
+
+    const sl = $("sources"); sl.replaceChildren();
+    for (const s of a.sources) {
+      const li = el("li"); li.appendChild(el("b", "", s.id + " "));
+      li.appendChild(document.createTextNode(`(${s.kind}) ${s.label}: `));
+      if (/^https?:/.test(s.url)) { const l = el("a", "", s.url); l.href = s.url; l.target = "_blank"; l.rel = "noopener"; li.appendChild(l); } else li.appendChild(document.createTextNode(s.url));
+      li.appendChild(document.createTextNode(` · fetched ${s.fetchedAt}`)); sl.appendChild(li);
+    }
+    $("gapsWrap").hidden = !a.dataGaps.length;
+    const gl = $("gaps"); gl.replaceChildren(); for (const g of a.dataGaps) gl.appendChild(el("li", "", g.slice(0, 220)));
+    $("memo").textContent = a.memo;
+    $("blinkUrl").value = `${location.origin}/api/actions/swap?mint=${a.mint}&amountSol=${state.amount}`;
+    $("prepared").hidden = true;
+    updatePrepare();
+  }
+
+  function updatePrepare() {
+    const a = state.analysis; const b = $("prepareBtn");
+    if (!a) return;
+    const ok = a.verdict === "PASS";
+    b.disabled = !(ok && state.wallet);
+    $("prepareHint").textContent = !ok ? "Swap building is disabled: the policy did not return PASS." : !state.wallet ? "Connect a wallet to prepare the swap." : "Builds an unsigned transaction, verifies and simulates it. You sign in your wallet.";
+  }
+
+  /* ---------- actions ---------- */
+  async function analyze(mint, amount, llm) {
+    status("Agent is gathering evidence (CoinGecko onchain, Solana RPC, Jupiter quote)… this takes ~10–20 s.");
+    $("go").disabled = true;
+    try {
+      const r = await fetch(`/api/analyze?mint=${encodeURIComponent(mint)}&amountSol=${encodeURIComponent(amount)}${llm ? "&llm=1" : ""}`);
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.message || `HTTP ${r.status}`);
+      status("");
+      render(j);
+    } catch (e) { status(String(e.message || e), true); }
+    finally { $("go").disabled = false; }
+  }
+
+  async function prepare() {
+    const box = $("prepared"); box.hidden = false; box.className = "prepared"; box.replaceChildren(el("div", "", "Re-checking the policy with fresh data, building and simulating the swap…"));
+    $("prepareBtn").disabled = true;
+    try {
+      const r = await fetch("/api/prepare", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mint: state.analysis.mint, amountSol: String(state.amount), account: state.wallet.address }) });
+      const j = await r.json();
+      box.replaceChildren();
+      if (!r.ok || j.status !== "prepared") {
+        box.className = "prepared refused";
+        box.appendChild(el("b", "", "Refused — no transaction was built."));
+        const ul = el("ul"); for (const x of (j.reasons || [j.message || "Unknown error"])) ul.appendChild(el("li", "", x)); box.appendChild(ul);
+        if (j.factIds && j.factIds.length) { const p = el("div", "small muted", "Evidence: "); chips(p, j.factIds); box.appendChild(p); }
+        return;
+      }
+      const sim = j.simulation;
+      box.appendChild(el("div", "", `Policy PASS and simulation OK. Minimum output ${sim.minOutRaw}, simulated credit ${sim.simulatedOutputDeltaRaw} (raw token units), ${sim.unitsConsumed || "?"} compute units.`));
+      box.appendChild(el("div", "mono muted", `approval ${j.approvalHash}`));
+      const exp = el("div", "small muted"); box.appendChild(exp);
+      const sign = el("button", "btn", "Sign & send in wallet"); box.appendChild(sign);
+      const out = el("div", "small"); box.appendChild(out);
+      box.appendChild(el("div", "small muted", "Only your wallet signs and sends. ApeGuard has no key and no send path."));
+      const tick = () => { const s = Math.max(0, Math.round((Date.parse(j.expiresAt) - Date.now()) / 1000)); exp.textContent = s ? `Approval expires in ${s}s` : "Approval expired — press Prepare again."; sign.disabled = !s; if (!s) clearInterval(state.timer); };
+      clearInterval(state.timer); tick(); state.timer = setInterval(tick, 1000);
+      sign.addEventListener("click", async () => {
+        sign.disabled = true;
+        try { const sig = await signAndSend(j.unsignedTransaction); out.textContent = "Submitted: "; const l = el("a", "", sig); l.href = "https://solscan.io/tx/" + sig; l.target = "_blank"; l.rel = "noopener"; out.appendChild(l); }
+        catch (e) { out.textContent = "Wallet: " + (e.message || e); sign.disabled = false; }
+      });
+    } catch (e) { box.className = "prepared refused"; box.replaceChildren(el("div", "", String(e.message || e))); }
+    finally { updatePrepare(); }
+  }
+
+  /* ---------- wiring ---------- */
+  $("form").addEventListener("submit", (e) => { e.preventDefault(); state.mint = $("mint").value.trim(); state.amount = Number($("amount").value) || 0.1; analyze(state.mint, state.amount, $("llm").checked); });
+  $("connectBtn").addEventListener("click", () => connect().catch((e) => status(String(e.message || e), true)));
+  $("prepareBtn").addEventListener("click", prepare);
+  $("copyBlink").addEventListener("click", () => navigator.clipboard && navigator.clipboard.writeText($("blinkUrl").value));
+  document.querySelectorAll(".examples a").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); $("mint").value = a.dataset.mint; $("form").requestSubmit(); }));
+  const q = new URLSearchParams(location.search); if (q.get("mint")) { $("mint").value = q.get("mint"); if (q.get("amountSol")) $("amount").value = q.get("amountSol"); $("form").requestSubmit(); }
+})();
