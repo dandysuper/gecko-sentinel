@@ -7,7 +7,7 @@ Project: **Gecko Sentinel** — Solana token due-diligence + new-pool scout agen
 - Typecheck: `npm run typecheck`
 - Test: `npm test` (vitest, no network, no API key needed)
 - Build: `npm run build` (output `dist/`)
-- Run: `npm run analyze -- <mint|ticker> --no-llm`, `npm run scout`
+- Run: `npm run analyze -- <mint|ticker> --no-llm [--amount-sol 0.1]`, `npm run dev -- prepare <mint> --wallet <pubkey> --amount-sol 0.1`, `npm run scout`
 - Always run typecheck + tests before committing.
 
 ## Hard rules
@@ -34,3 +34,8 @@ Project: **Gecko Sentinel** — Solana token due-diligence + new-pool scout agen
 - API docs: https://docs.coingecko.com (OpenAPI: https://docs.coingecko.com/openapi-specs/pro-api.json)
 - MCP: https://mcp.pro-api.coingecko.com/mcp · Docs MCP: https://docs.coingecko.com/mcp
 - Skills: `npx skills add coingecko/skills -g -y`
+
+## ApeGuard additions
+- Policy verdict is deterministic (`src/policy/policy.ts`); the LLM only explains it. Unknown/missing required evidence BLOCKs by default.
+- Swap path (`src/swap/`): never add signing or sending. The gate requires PASS **and** an evaluated `price_deviation` rule.
+- Env: `COINGECKO_PRO_API_KEY` (Analyst), keyless fallback otherwise. Analyst-only paths are listed in `ANALYST_ONLY` in `src/coingecko/client.ts`.

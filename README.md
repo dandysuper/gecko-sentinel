@@ -2,7 +2,7 @@
 
 > A **pre-trade risk agent for Solana memecoins**. Paste a mint: ApeGuard gathers CoinGecko onchain evidence and Solana RPC facts, checks them against **your own risk policy**, and writes a memo where **every figure is traceable** to the endpoint (or RPC call) it came from. It will only prepare a wallet-signed swap when your policy says PASS. (Repo: `gecko-sentinel`, the evidence engine ApeGuard is built on.)
 
-**Status (Dec 2 2026):** evidence engine, policy engine (PASS / WARN / BLOCK with cited facts) and LLM narrative are working; Jupiter quote check, swap/Blink building and the web UI are in progress — see [docs/APEGUARD_PLAN.md](docs/APEGUARD_PLAN.md).
+**Status (Dec 2 2026):** evidence engine (incl. Analyst endpoints), policy engine (PASS / WARN / BLOCK with cited facts), Jupiter quote check and the PASS-gated unsigned-swap path with simulation are working; LLM narrative works when an LLM key is set; Blink and the web UI are in progress — see [docs/APEGUARD_PLAN.md](docs/APEGUARD_PLAN.md).
 
 Built for the **Superteam x CoinGecko Long Tail hackathon: [AI Agents with CoinGecko Data](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data)**.
 
@@ -73,6 +73,13 @@ CoinGecko is the core data layer (`src/coingecko/`). A typed client handles Pro 
 | 30-day price change, high/low, volume | `/coins/{id}/market_chart` |
 | Category comparables | `/coins/categories`, `/coins/markets?category=` |
 | New-pool scout | `/onchain/networks/solana/new_pools` |
+| Vetted discovery (Analyst): age, liquidity, honeypot check, top-10 holders % | `/onchain/pools/megafilter` |
+| Holder-count trend, 7d (Analyst) → `holder_trend` policy rule | `/onchain/networks/solana/tokens/{address}/holders_chart` |
+| Who is winning / still selling (Analyst) | `/onchain/networks/solana/tokens/{address}/top_traders` |
+| Token-level OHLCV: 7d change, max drawdown (Analyst) | `/onchain/networks/solana/tokens/{address}/ohlcv/day` |
+| SOL/USD reference for the swap-quote deviation check | `/onchain/simple/networks/solana/token_price/{addresses}` |
+
+Set `COINGECKO_PRO_API_KEY` for Pro/Analyst mode (`x-cg-pro-api-key` header). Without a key ApeGuard uses the keyless public onchain API and reports Analyst-only data as data gaps.
 
 Agent tooling for builders: the CoinGecko MCP server (`https://mcp.pro-api.coingecko.com/mcp`), docs MCP (`https://docs.coingecko.com/mcp`) and `coingecko/skills` are wired into the dev setup — see [`docs/dev-setup.md`](docs/dev-setup.md).
 
@@ -80,6 +87,7 @@ Agent tooling for builders: the CoinGecko MCP server (`https://mcp.pro-api.coing
 
 - Network id `solana` is used for all CoinGecko onchain (GeckoTerminal) endpoints.
 - **Direct on-chain verification:** `src/solana/client.ts` uses `@solana/web3.js` to read the SPL Token / Token-2022 mint account (`getParsedAccountInfo`) and extract the real **mint authority** and **freeze authority**. The memo cross-checks them against CoinGecko's flags and raises a flag if they disagree.
+- **Swap safety (no keys, no signing):** `prepare` quotes SOL→token on Jupiter, compares the implied price with CoinGecko's, and only if the policy says PASS asks Jupiter to build the swap for the user's *public* address. `src/swap/verify.ts` allowlists every instruction (fee payer = user, SOL transfer only to the user's own wSOL account for the exact amount, no approvals/authority changes), `simulateTransaction` (sigVerify off) must succeed and credit at least the minimum output, and the unsigned transaction is released with an approval hash and 30 s expiry. ApeGuard has no send/sign code path.
 - The scout resolves each new pool's base-token mint and verifies it on-chain before it makes the daily brief.
 
 ## Screenshots
