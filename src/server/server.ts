@@ -51,12 +51,15 @@ const CORS: Record<string, string> = {
   "x-blockchain-ids": SOLANA_MAINNET_CAIP2,
 };
 
-const STATIC: Record<string, [string, string]> = {
+const STATIC: Record<string, [string, string, string?]> = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/index.html": ["index.html", "text/html; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
+  "/theme.js": ["theme.js", "text/javascript; charset=utf-8"],
   "/style.css": ["style.css", "text/css; charset=utf-8"],
   "/icon.png": ["icon.png", "image/png"],
+  "/fonts/inter.woff2": ["fonts/inter.woff2", "font/woff2", "public, max-age=31536000, immutable"],
+  "/fonts/display.woff2": ["fonts/display.woff2", "font/woff2", "public, max-age=31536000, immutable"],
 };
 /** web3.js browser build, served locally so the page needs no CDN or bundler. */
 const WEB3_IIFE = resolve(dirname(fileURLToPath(import.meta.url)), "../../node_modules/@solana/web3.js/lib/index.iife.min.js");
@@ -234,7 +237,7 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
     const staticEntry = method === "GET" ? STATIC[u.pathname] : undefined;
     if (staticEntry) {
       const buf = await readFile(join(publicDir, staticEntry[0]));
-      res.writeHead(200, { "content-type": staticEntry[1], "cache-control": "no-cache", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'" });
+      res.writeHead(200, { "content-type": staticEntry[1], "cache-control": staticEntry[2] ?? "no-cache", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'" });
       return void res.end(buf);
     }
     if (method === "GET" && u.pathname === "/api/health") return send(res, 200, { ok: true });

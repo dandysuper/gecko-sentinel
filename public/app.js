@@ -45,6 +45,7 @@
   function renderWallet() {
     $("walletAddr").textContent = state.wallet ? `${state.wallet.name}: ${state.wallet.address.slice(0, 4)}…${state.wallet.address.slice(-4)}` : "";
     $("connectBtn").textContent = state.wallet ? "Connected" : "Connect wallet";
+    $("connectBtn").title = state.wallet ? "Wallet connected" : "";
     updatePrepare();
   }
 
@@ -52,14 +53,19 @@
   const status = (msg, err) => { const s = $("status"); s.hidden = !msg; s.textContent = msg || ""; s.className = "status" + (err ? " err" : ""); };
 
   /* ---------- rendering ---------- */
+  const RULE_NAMES = { mint_authority: "Mint authority", freeze_authority: "Freeze authority", top10_holders: "Top-10 holders", min_liquidity: "Liquidity", min_gt_score: "GeckoTerminal score", pool_age: "Pool age", price_deviation: "Price deviation", holder_trend: "Holder trend", honeypot: "Honeypot check" };
+  const ruleName = (r) => RULE_NAMES[r] || (r.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
   const factById = () => Object.fromEntries(state.analysis.facts.map((f) => [f.id, f]));
   const srcById = () => Object.fromEntries(state.analysis.sources.map((s) => [s.id, s]));
 
-  function chips(parent, ids) {
+  function chips(parent, ids, withValue) {
     const facts = factById();
     for (const id of ids) {
       const f = facts[id];
-      const c = el("span", "chip", id);
+      const c = el("button", "chip");
+      c.type = "button";
+      c.appendChild(el("b", "", id));
+      if (withValue && f) c.appendChild(el("span", "", `${f.label}: ${String(f.display).slice(0, 28)}`));
       c.title = f ? `${f.label}: ${f.display}` : id;
       c.addEventListener("click", () => {
         document.querySelectorAll("tr.hl").forEach((r) => r.classList.remove("hl"));
@@ -85,7 +91,8 @@
     state.analysis = a;
     $("result").hidden = false;
     const card = $("verdictCard");
-    card.className = "card verdict " + a.verdict;
+    card.className = "card vc " + a.verdict;
+    document.documentElement.dataset.verdict = a.verdict;
     $("badge").textContent = a.verdict;
     $("tokenName").textContent = a.name ? `${a.name} (${a.symbol})` : "Token";
     $("tokenMint").textContent = a.mint;
@@ -95,16 +102,22 @@
       : a.verdict === "WARN" ? `No blocking rule failed, but ${n("warn")} rule(s) raised a warning.`
       : `Blocked: ${n("block")} rule(s) failed${n("missing") ? ` and ${n("missing")} could not be checked (missing data blocks by default)` : ""}. ApeGuard will not build a swap.`;
 
-    const ul = $("rules"); ul.replaceChildren();
-    for (const r of a.rules) {
-      const li = el("li");
-      li.appendChild(el("span", "pill " + r.status, r.status.toUpperCase()));
-      const t = el("div", "rtext");
-      t.appendChild(el("span", "rname", r.rule));
-      t.appendChild(document.createTextNode(r.text));
-      chips(t, r.factIds);
-      li.appendChild(t); ul.appendChild(li);
+    const vs = $("vstats"); vs.replaceChildren();
+    for (const st of ["pass", "warn", "block", "missing", "pending"]) {
+      if (!n(st)) continue;
+      const s = el("span", "vstat " + st); s.appendChild(el("i")); s.appendChild(document.createTextNode(`${n(st)} ${st}`)); vs.appendChild(s);
     }
+    const ul = $("rules"); ul.replaceChildren();
+    a.rules.forEach((r, k) => {
+      const li = el("li", r.status); li.style.setProperty("--k", String(k));
+      const h = el("div", "rhead");
+      h.appendChild(el("span", "rname", ruleName(r.rule)));
+      h.appendChild(el("span", "pill-s", r.status.toUpperCase()));
+      li.appendChild(h);
+      li.appendChild(el("div", "rtext", r.text));
+      if (r.factIds.length) { const cw = el("div", "chips"); chips(cw, r.factIds, true); li.appendChild(cw); }
+      ul.appendChild(li);
+    });
 
     $("narrativeWrap").hidden = !a.narrative;
     if (a.narrative) { const nEl = $("narrative"); nEl.replaceChildren(); withChips(nEl, a.narrative); }
@@ -134,9 +147,12 @@
     $("gapsWrap").hidden = !a.dataGaps.length;
     const gl = $("gaps"); gl.replaceChildren(); for (const g of a.dataGaps) gl.appendChild(el("li", "", g.slice(0, 220)));
     $("memo").textContent = a.memo;
-    $("blinkUrl").value = `${location.origin}/api/actions/swap?mint=${a.mint}&amountSol=${state.amount}`;
+    const blink = `${location.origin}/api/actions/swap?mint=${a.mint}&amountSol=${state.amount}`;
+    $("blinkUrl").value = blink;
+    $("inspectBtn").href = "https://dial.to/?action=" + encodeURIComponent("solana-action:" + blink);
     $("prepared").hidden = true;
     updatePrepare();
+    requestAnimationFrame(() => $("result").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }));
   }
 
   function updatePrepare() {
@@ -151,6 +167,7 @@
   async function analyze(mint, amount, llm) {
     status("Agent is gathering evidence (CoinGecko onchain, Solana RPC, Jupiter quote)… this takes ~10–20 s.");
     $("go").disabled = true;
+    delete document.documentElement.dataset.verdict;
     try {
       const r = await fetch(`/api/analyze?mint=${encodeURIComponent(mint)}&amountSol=${encodeURIComponent(amount)}${llm ? "&llm=1" : ""}`);
       const j = await r.json();
@@ -199,5 +216,12 @@
   $("prepareBtn").addEventListener("click", prepare);
   $("copyBlink").addEventListener("click", () => navigator.clipboard && navigator.clipboard.writeText($("blinkUrl").value));
   document.querySelectorAll(".examples a").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); $("mint").value = a.dataset.mint; $("form").requestSubmit(); }));
+  $("themeBtn").addEventListener("click", () => {
+    const t = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem("ag-theme", t); } catch (_) {}
+  });
+  const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.15 }) : null;
+  document.querySelectorAll(".rv").forEach((n) => (io ? io.observe(n) : n.classList.add("in")));
   const q = new URLSearchParams(location.search); if (q.get("mint")) { $("mint").value = q.get("mint"); if (q.get("amountSol")) $("amount").value = q.get("amountSol"); $("form").requestSubmit(); }
 })();
