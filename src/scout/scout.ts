@@ -41,6 +41,7 @@ export async function runScout(deps: { cg: CoinGeckoApi; sol: SolanaClient }, op
         pool_created_hour_max: 72,
         reserve_in_usd_min: opts.minLiquidityUsd,
         checks: "no_honeypot",
+        include_unknown_honeypot_tokens: true, // otherwise brand-new tokens (honeypot status unknown) are all excluded
         top_10_holders_percentage_max: 60,
         sort: "pool_created_at_desc",
       });
@@ -102,7 +103,7 @@ export async function runScout(deps: { cg: CoinGeckoApi; sol: SolanaClient }, op
 
 /** Plain-text brief for Telegram: each line cites sources as [S#]; URLs are listed at the bottom. */
 export function renderBrief(b: ScoutBrief): string {
-  const lines: string[] = [`Gecko Sentinel daily Solana pool brief (${b.generatedAt.slice(0, 10)})`, `Scanned ${b.scanned} new pools (CoinGecko onchain new_pools).`, ""];
+  const lines: string[] = [`ApeGuard daily Solana pool brief (${b.generatedAt.slice(0, 10)})`, `Scanned ${b.scanned} new pools (CoinGecko onchain ${b.ledger.sources[0]?.endpoint.includes("megafilter") ? "megafilter, vetted: age <= 72h, honeypot-checked, top-10 holders <= 60%" : "new_pools"}).`, ""];
   if (!b.entries.length) lines.push("No new pools passed the liquidity floor.");
   b.entries.forEach((e, i) => {
     const sids = [...new Set(e.factIds.map((id) => b.ledger.fact(id)?.sourceId).filter(Boolean))];
