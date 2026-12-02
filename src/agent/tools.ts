@@ -24,6 +24,8 @@ export interface Signals {
   priceUsd?: number;
   /** SPL mint decimals from Solana RPC. */
   decimals?: number;
+  /** Owner program of the mint (classic SPL Token vs Token-2022). */
+  tokenProgram?: string;
   /** Implied executable swap price (USD per token) from a Jupiter quote, plus the facts it derives from. */
   quote?: { priceUsd: number; factIds: string[] };
   /** A quote was requested (amount given) - if it did not produce a price the rule is "missing", not "pending". */
@@ -34,7 +36,7 @@ export interface ToolContext {
   cg: CoinGeckoApi;
   sol: SolanaClient;
   ledger: Ledger;
-  state: { mint?: string; coinId?: string | null; symbol?: string; name?: string; categories?: string[]; signals: Signals; errors: string[] };
+  state: { mint?: string; coinId?: string | null; symbol?: string; name?: string; categories?: string[]; signals: Signals; errors: string[]; rawQuote?: import("../jupiter/client.js").JupiterQuote };
 }
 
 export function newContext(cg: CoinGeckoApi, sol: SolanaClient): ToolContext {
@@ -219,6 +221,7 @@ export async function securityTool(ctx: ToolContext, mint: string): Promise<Tool
     rec("Token program", m.program, shortAddr(m.program), "value.owner");
     rec("Token decimals (Solana RPC)", m.decimals, String(m.decimals), "value.data.parsed.info.decimals");
     ctx.state.signals.decimals = m.decimals;
+    ctx.state.signals.tokenProgram = m.program;
     // Unknown stays undefined (data gap) so the policy engine can BLOCK instead of assuming "revoked".
     if (m.mintAuthority !== undefined) ctx.state.signals.mintAuthorityActive = m.mintAuthority !== null;
     else ctx.state.errors.push("solana_authorities: mint authority field missing in RPC response (unknown, not treated as revoked)");
@@ -371,6 +374,7 @@ export async function swapQuoteTool(
       usd(implied),
       `(${inFact.id} x ${solFact.id}) / ${outFact.id}`,
     );
+    ctx.state.rawQuote = q.data;
     ctx.state.signals.quote = { priceUsd: implied, factIds: [impliedFact.id, solFact.id] };
     return done(facts);
   } catch (e) {

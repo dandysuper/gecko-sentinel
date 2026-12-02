@@ -6,6 +6,7 @@ import { CoinGeckoApi } from "./coingecko/endpoints.js";
 import { SolanaClient } from "./solana/client.js";
 import { OpenAICompatibleProvider } from "./llm/client.js";
 import { analyzeToken } from "./agent/analyze.js";
+import { prepareSwap, web3SwapRpc } from "./swap/prepare.js";
 import { JupiterClient } from "./jupiter/client.js";
 import { DEFAULT_POLICY, parsePolicy } from "./policy/policy.js";
 import { postTelegram, renderBrief, runScout } from "./scout/scout.js";
@@ -14,6 +15,8 @@ const USAGE = `ApeGuard (gecko-sentinel): pre-trade Solana memecoin risk agent +
 
 Usage:
   gecko-sentinel analyze <mint|ticker> [--no-llm] [--agent] [--policy policy.json] [--amount-sol 0.1 [--slippage-bps 50]] [--out memo.md]
+  gecko-sentinel prepare <mint> --wallet <public-address> --amount-sol 0.1 [--policy policy.json]
+      (builds an UNSIGNED swap only if the policy says PASS; verifies + simulates it; never signs or sends)
   gecko-sentinel scout [--post] [--min-liquidity 5000] [--max-pools 10]
   gecko-sentinel --help
 `;
@@ -28,6 +31,7 @@ async function main(argv: string[]): Promise<number> {
       out: { type: "string" },
       policy: { type: "string" },
       "amount-sol": { type: "string" },
+      wallet: { type: "string" },
       "slippage-bps": { type: "string" },
       post: { type: "boolean" },
       "min-liquidity": { type: "string" },
@@ -72,6 +76,29 @@ async function main(argv: string[]): Promise<number> {
     } else {
       process.stdout.write(r.memo + "\n");
     }
+    return 0;
+  }
+
+  if (cmd === "prepare") {
+    if (!arg || !values.wallet || !values["amount-sol"]) {
+      process.stderr.write("prepare needs <mint> --wallet <public-address> --amount-sol <n>\n");
+      return 1;
+    }
+    let policy = DEFAULT_POLICY;
+    if (values.policy) {
+      const { readFile } = await import("node:fs/promises");
+      policy = parsePolicy(JSON.parse(await readFile(values.policy, "utf8")));
+    }
+    const out = await prepareSwap(
+      { wallet: values.wallet, mint: arg, amountSol: Number(values["amount-sol"]), slippageBps: values["slippage-bps"] ? Number(values["slippage-bps"]) : undefined },
+      { cg, sol, jupiter: new JupiterClient(), rpc: web3SwapRpc(cfg.solanaRpcUrl), policy },
+    );
+    if (out.analysis) process.stdout.write(out.analysis.memo + "\n\n");
+    if (out.status === "refused") {
+      process.stdout.write(`REFUSED - no transaction was built or released:\n${out.reasons.map((r) => `- ${r}`).join("\n")}\n`);
+      return 3;
+    }
+    process.stdout.write(`PREPARED (unsigned, sign in your wallet) - expires ${out.expiresAt}\napprovalHash: ${out.approvalHash}\nsimulation: min out ${out.simulation.minOutRaw}, simulated credit ${out.simulation.simulatedOutputDeltaRaw}, units ${out.simulation.unitsConsumed}\nunsignedTransaction(base64): ${out.unsignedTransaction}\n`);
     return 0;
   }
 

@@ -17,6 +17,11 @@ export interface AnalyzeResult {
   dropped: string[];
   /** True when the LLM narrative was produced (and citation-checked). */
   narrated: boolean;
+  /** Raw Jupiter quote (when an amount was given) and the ledger the verdict rests on, for the swap gate. */
+  quote?: import("../jupiter/client.js").JupiterQuote;
+  ledger: import("../ledger.js").Ledger;
+  signals: import("./tools.js").Signals;
+  decimals?: number;
 }
 
 /**
@@ -68,5 +73,5 @@ export async function analyzeToken(
     generatedAt: now.toISOString(),
     errors: ctx.state.errors,
   });
-  return { memo, mint, flags, policy, dropped, narrated: Boolean(narrative) };
+  return { memo, mint, flags, policy, dropped, narrated: Boolean(narrative), quote: ctx.state.rawQuote, ledger: ctx.ledger, signals: ctx.state.signals, decimals: ctx.state.signals.decimals };
 }

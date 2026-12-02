@@ -58,3 +58,30 @@ export class JupiterClient {
     };
   }
 }
+
+export interface JupiterSwapBuild {
+  /** base64 UNSIGNED VersionedTransaction (signature slots are zeroed; the wallet signs). */
+  swapTransaction: string;
+  lastValidBlockHeight: number;
+}
+
+/**
+ * Ask Jupiter to build the swap for an already-approved quote. Needs only the user's PUBLIC address.
+ * ApeGuard never signs and never sends: the result is verified (src/swap/verify.ts) before release.
+ */
+export async function buildSwap(
+  baseUrl: string,
+  doFetch: FetchLike,
+  quote: JupiterQuote,
+  userPublicKey: string,
+): Promise<JupiterSwapBuild> {
+  const res = await doFetch(`${baseUrl.replace(/\/$/, "")}/swap`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ quoteResponse: quote, userPublicKey, wrapAndUnwrapSol: true, dynamicComputeUnitLimit: true }),
+  });
+  if (!res.ok) throw new JupiterError(`Jupiter swap build ${res.status}: ${(await res.text().catch(() => "")).slice(0, 160)}`, res.status);
+  const j = (await res.json()) as Partial<JupiterSwapBuild>;
+  if (typeof j.swapTransaction !== "string" || typeof j.lastValidBlockHeight !== "number") throw new JupiterError("Jupiter swap response malformed", 502);
+  return { swapTransaction: j.swapTransaction, lastValidBlockHeight: j.lastValidBlockHeight };
+}
