@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { CoinGeckoClient } from "../src/coingecko/client.js";
+import { CoinGeckoApi } from "../src/coingecko/endpoints.js";
+import { SolanaClient } from "../src/solana/client.js";
+import { analyzeToken } from "../src/agent/analyze.js";
+import type { LlmProvider } from "../src/llm/client.js";
+import { MINT, mockFetch, stubRpc } from "./fixtures/data.js";
+
+function deps(rpc = { mintAuthority: null as string | null, freezeAuthority: null as string | null }, calls: { url: string; headers: Record<string, string> }[] = []) {
+  const cg = new CoinGeckoApi(new CoinGeckoClient({ apiKey: "TESTKEY", fetch: mockFetch({}, calls), minIntervalMs: 0, sleep: async () => {} }));
+  return { cg, sol: new SolanaClient("http://stub", stubRpc(rpc)), now: () => new Date("2026-12-02T00:00:00Z") };
+}
+
+describe("analyzeToken (no LLM)", () => {
+  it("builds a memo where every figure row has a source and a link", async () => {
+    const r = await analyzeToken(deps(), MINT);
+    expect(r.memo).toContain("# Due-diligence memo: Wojak (WOJAK)");
+    expect(r.memo).toContain("$2.11M"); // FDV
+    expect(r.memo).toContain("Top-10 holders share");
+    expect(r.memo).toContain("Mint authority (Solana RPC)");
+    expect(r.memo).toContain("## Sources");
+    // every figure row carries a markdown link to its source URL
+    const rows = r.memo.split("\n").filter((l) => /^\| \[F\d+\]\(/.test(l));
+    expect(rows.length).toBeGreaterThan(15);
+    // no secrets leak into the memo
+    expect(r.memo).not.toContain("TESTKEY");
+  });
+
+  it("computes top-10 holder share from the holder list", async () => {
+    const r = await analyzeToken(deps(), MINT);
+    expect(r.memo).toMatch(/Top-10 holders share \| 44\.75%/);
+    expect(r.flags.some((f) => f.text.includes("40%"))).toBe(true);
+  });
+
+  it("flags an active mint authority as HIGH risk", async () => {
+    const r = await analyzeToken(deps({ mintAuthority: "AuthXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", freezeAuthority: null }), MINT);
+    expect(r.memo).toContain("Risk: **HIGH**");
+    expect(r.memo).toContain("Mint authority is still active");
+  });
+
+  it("flags CoinGecko vs RPC authority mismatch", async () => {
+    const r = await analyzeToken(deps({ mintAuthority: "AuthXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", freezeAuthority: null }), MINT);
+    expect(r.flags.some((f) => f.text.includes("disagree"))).toBe(true);
+  });
+
+  it("resolves a ticker through search + coin detail", async () => {
+    const r = await analyzeToken(deps(), "wojak");
+    expect(r.mint).toBe(MINT);
+  });
+
+  it("sends the key only in the header", async () => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    await analyzeToken(deps(undefined, calls), MINT);
+    expect(calls.length).toBeGreaterThan(5);
+    for (const c of calls) {
+      expect(c.url).not.toContain("TESTKEY");
+      expect(c.headers["x-cg-pro-api-key"]).toBe("TESTKEY");
+    }
+  });
+});
+
+describe("analyzeToken (with LLM)", () => {
+  it("keeps cited sentences and drops uncited figures", async () => {
+    const llm: LlmProvider = {
+      async chat() {
+        return { role: "assistant", content: "Price is $0.0021 [F2]. Daily volume hit $999M. Authorities look clean." };
+      },
+    };
+    const r = await analyzeToken({ ...deps(), llm }, MINT);
+    expect(r.memo).toContain("## Summary");
+    expect(r.memo).toContain("Price is $0.0021");
+    expect(r.memo).not.toContain("$999M");
+    expect(r.dropped).toHaveLength(1);
+  });
+
+  it("falls back gracefully when the LLM fails", async () => {
+    const llm: LlmProvider = { async chat() { throw new Error("rate limited"); } };
+    const r = await analyzeToken({ ...deps(), llm }, MINT);
+    expect(r.memo).toContain("LLM summary skipped");
+    expect(r.memo).toContain("## Figures");
+  });
+});

@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+import { parseArgs } from "node:util";
+import { loadConfig } from "./config.js";
+import { CoinGeckoClient } from "./coingecko/client.js";
+import { CoinGeckoApi } from "./coingecko/endpoints.js";
+import { SolanaClient } from "./solana/client.js";
+import { OpenAICompatibleProvider } from "./llm/client.js";
+import { analyzeToken } from "./agent/analyze.js";
+import { postTelegram, renderBrief, runScout } from "./scout/scout.js";
+
+const USAGE = `gecko-sentinel: Solana token due-diligence + new-pool scout (CoinGecko API)
+
+Usage:
+  gecko-sentinel analyze <mint|ticker> [--no-llm] [--agent] [--out memo.md]
+  gecko-sentinel scout [--post] [--min-liquidity 5000] [--max-pools 10]
+  gecko-sentinel --help
+`;
+
+async function main(argv: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      "no-llm": { type: "boolean" },
+      agent: { type: "boolean" },
+      out: { type: "string" },
+      post: { type: "boolean" },
+      "min-liquidity": { type: "string" },
+      "max-pools": { type: "string" },
+      help: { type: "boolean", short: "h" },
+    },
+  });
+  const [cmd, arg] = positionals;
+  if (values.help || !cmd) {
+    process.stdout.write(USAGE);
+    return cmd || values.help ? 0 : 1;
+  }
+  const cfg = loadConfig();
+  if (!cfg.coingeckoApiKey) {
+    process.stderr.write("COINGECKO_API_KEY is missing. Copy .env.example to .env and add your key.\n");
+    return 2;
+  }
+  const cg = new CoinGeckoApi(new CoinGeckoClient({ apiKey: cfg.coingeckoApiKey, baseUrl: cfg.coingeckoBaseUrl, keyType: cfg.coingeckoKeyType }));
+  const sol = new SolanaClient(cfg.solanaRpcUrl);
+
+  if (cmd === "analyze") {
+    if (!arg) {
+      process.stderr.write("analyze needs a Solana mint address or ticker\n");
+      return 1;
+    }
+    const llm = !values["no-llm"] && cfg.llm ? new OpenAICompatibleProvider(cfg.llm) : null;
+    const r = await analyzeToken({ cg, sol, llm, agentMode: Boolean(values.agent) }, arg);
+    if (r.dropped.length) process.stderr.write(`Dropped ${r.dropped.length} uncited sentence(s) from the LLM summary.\n`);
+    if (values.out) {
+      const { writeFile } = await import("node:fs/promises");
+      await writeFile(values.out, r.memo + "\n");
+      process.stdout.write(`Wrote ${values.out}\n`);
+    } else {
+      process.stdout.write(r.memo + "\n");
+    }
+    return 0;
+  }
+
+  if (cmd === "scout") {
+    const brief = await runScout(
+      { cg, sol },
+      {
+        minLiquidityUsd: values["min-liquidity"] ? Number(values["min-liquidity"]) : cfg.scout.minLiquidityUsd,
+        maxPools: values["max-pools"] ? Number(values["max-pools"]) : cfg.scout.maxPools,
+      },
+    );
+    const text = renderBrief(brief);
+    process.stdout.write(text + "\n");
+    if (values.post) {
+      if (!cfg.telegram) {
+        process.stderr.write("--post needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID\n");
+        return 2;
+      }
+      await postTelegram(cfg.telegram, text);
+      process.stdout.write("Posted to Telegram.\n");
+    }
+    return 0;
+  }
+
+  process.stderr.write(USAGE);
+  return 1;
+}
+
+main(process.argv.slice(2)).then(
+  (code) => process.exit(code),
+  (e) => {
+    process.stderr.write(`Error: ${e instanceof Error ? e.message : String(e)}\n`);
+    process.exit(1);
+  },
+);

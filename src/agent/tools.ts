@@ -1,0 +1,304 @@
+import { CoinGeckoApi, SOLANA } from "../coingecko/endpoints.js";
+import { SolanaClient, isSolanaAddress } from "../solana/client.js";
+import { Ledger } from "../ledger.js";
+import { ageHours, num, pct, shortAddr, usd } from "../format.js";
+import type { Fact, Sourced } from "../types.js";
+
+export interface Signals {
+  mintAuthorityActive?: boolean;
+  freezeAuthorityActive?: boolean;
+  /** CoinGecko and on-chain RPC disagree on an authority. */
+  authorityMismatch?: boolean;
+  top10HolderPct?: number;
+  topHolderPct?: number;
+  totalLiquidityUsd?: number;
+  topPoolAgeHours?: number;
+  hasCoinGeckoListing?: boolean;
+  isHoneypot?: boolean;
+  priceChange30dPct?: number;
+  fdvToLiquidity?: number;
+}
+
+export interface ToolContext {
+  cg: CoinGeckoApi;
+  sol: SolanaClient;
+  ledger: Ledger;
+  state: { mint?: string; coinId?: string | null; symbol?: string; name?: string; categories?: string[]; signals: Signals; errors: string[] };
+}
+
+export function newContext(cg: CoinGeckoApi, sol: SolanaClient): ToolContext {
+  return { cg, sol, ledger: new Ledger(), state: { signals: {}, errors: [] } };
+}
+
+export interface ToolResult {
+  ok: boolean;
+  message?: string;
+  facts: Pick<Fact, "id" | "label" | "display">[];
+}
+
+type Recorder = (label: string, value: Fact["value"], display: string, path?: string) => Fact;
+
+function recorder(ctx: ToolContext, sourced: Sourced<unknown>, out: Fact[]): Recorder {
+  const src = ctx.ledger.addSource(sourced.source);
+  return (label, value, display, path) => {
+    const f = ctx.ledger.addFact(src.id, label, value, display, path);
+    out.push(f);
+    return f;
+  };
+}
+
+const done = (facts: Fact[], message?: string): ToolResult => ({
+  ok: true,
+  message,
+  facts: facts.map(({ id, label, display }) => ({ id, label, display })),
+});
+const fail = (ctx: ToolContext, tool: string, e: unknown): ToolResult => {
+  const m = `${tool} failed: ${e instanceof Error ? e.message : String(e)}`;
+  ctx.state.errors.push(m);
+  return { ok: false, message: m, facts: [] };
+};
+
+/* ------------------------------------------------------------------ */
+
+export async function resolveToken(ctx: ToolContext, query: string): Promise<ToolResult> {
+  try {
+    const q = query.trim();
+    if (isSolanaAddress(q)) {
+      ctx.state.mint = q;
+      return done([], `Resolved to Solana mint ${q}`);
+    }
+    const s = await ctx.cg.search(q);
+    const candidates = s.data.coins.slice(0, 4);
+    for (const c of candidates) {
+      const d = await ctx.cg.coin(c.id);
+      const mint = d.data.platforms?.[SOLANA];
+      if (mint && isSolanaAddress(mint)) {
+        ctx.state.mint = mint;
+        ctx.state.coinId = d.data.id;
+        return done([], `Resolved "${q}" to ${d.data.name} (${d.data.symbol.toUpperCase()}), CoinGecko id ${d.data.id}, Solana mint ${mint}`);
+      }
+    }
+    return { ok: false, message: `No Solana-deployed CoinGecko coin found for "${q}". Pass the mint address instead.`, facts: [] };
+  } catch (e) {
+    return fail(ctx, "resolve_token", e);
+  }
+}
+
+export async function tokenOverview(ctx: ToolContext, mint: string): Promise<ToolResult> {
+  try {
+    const t = await ctx.cg.onchainToken(mint);
+    const facts: Fact[] = [];
+    const rec = recorder(ctx, t, facts);
+    const a = t.data.data.attributes;
+    ctx.state.mint = mint;
+    ctx.state.symbol = a.symbol;
+    ctx.state.name = a.name;
+    ctx.state.coinId = a.coingecko_coin_id ?? ctx.state.coinId ?? null;
+    ctx.state.signals.hasCoinGeckoListing = Boolean(a.coingecko_coin_id);
+    rec("Token", `${a.name} (${a.symbol})`, `${a.name} (${a.symbol})`, "data.attributes.name");
+    rec("Price (USD)", num(a.price_usd), usd(a.price_usd), "data.attributes.price_usd");
+    const mc = num(a.market_cap_usd), fdv = num(a.fdv_usd);
+    rec("Market cap", mc, usd(mc), "data.attributes.market_cap_usd");
+    rec("Fully diluted valuation", fdv, usd(fdv), "data.attributes.fdv_usd");
+    rec("24h volume", num(a.volume_usd?.h24), usd(a.volume_usd?.h24), "data.attributes.volume_usd.h24");
+    const reserve = num(a.total_reserve_in_usd);
+    rec("Total liquidity reserve", reserve, usd(reserve), "data.attributes.total_reserve_in_usd");
+    if (fdv && reserve && reserve > 0) ctx.state.signals.fdvToLiquidity = fdv / reserve;
+    return done(facts);
+  } catch (e) {
+    return fail(ctx, "token_overview", e);
+  }
+}
+
+export async function poolsTool(ctx: ToolContext, mint: string): Promise<ToolResult> {
+  try {
+    const p = await ctx.cg.onchainPools(mint);
+    const facts: Fact[] = [];
+    const rec = recorder(ctx, p, facts);
+    const pools = p.data.data;
+    rec("Indexed pools", pools.length, String(pools.length), "data.length");
+    const total = pools.reduce((s, x) => s + (num(x.attributes.reserve_in_usd) ?? 0), 0);
+    rec("Liquidity across listed pools", total, usd(total), "sum(data[].attributes.reserve_in_usd)");
+    ctx.state.signals.totalLiquidityUsd = total;
+    const top = pools[0];
+    if (top) {
+      const a = top.attributes;
+      const dex = top.relationships?.dex?.data?.id ?? "unknown dex";
+      rec("Top pool", `${a.name} on ${dex}`, `${a.name} on ${dex}`, "data[0].attributes.name");
+      rec("Top pool liquidity", num(a.reserve_in_usd), usd(a.reserve_in_usd), "data[0].attributes.reserve_in_usd");
+      rec("Top pool 24h volume", num(a.volume_usd?.h24), usd(a.volume_usd?.h24), "data[0].attributes.volume_usd.h24");
+      const tx = a.transactions?.h24;
+      if (tx) rec("Top pool 24h buys/sells", `${tx.buys}/${tx.sells}`, `${tx.buys} buys / ${tx.sells} sells`, "data[0].attributes.transactions.h24");
+      const age = ageHours(a.pool_created_at ?? undefined);
+      if (age !== null) {
+        ctx.state.signals.topPoolAgeHours = age;
+        rec("Top pool age", Math.round(age), age < 48 ? `${age.toFixed(1)} hours` : `${(age / 24).toFixed(1)} days`, "data[0].attributes.pool_created_at");
+      }
+    }
+    return done(facts);
+  } catch (e) {
+    return fail(ctx, "pools", e);
+  }
+}
+
+export async function holdersTool(ctx: ToolContext, mint: string): Promise<ToolResult> {
+  const facts: Fact[] = [];
+  const errs: string[] = [];
+  try {
+    const h = await ctx.cg.onchainTopHolders(mint, 10);
+    const rec = recorder(ctx, h, facts);
+    const list = h.data.data.attributes.holders ?? [];
+    if (list.length) {
+      const top1 = num(list[0]?.percentage) ?? 0;
+      const top10 = list.slice(0, 10).reduce((s, x) => s + (num(x.percentage) ?? 0), 0);
+      ctx.state.signals.topHolderPct = top1;
+      ctx.state.signals.top10HolderPct = top10;
+      rec("Largest holder share", top1, pct(top1), "data.attributes.holders[0].percentage");
+      rec("Top-10 holders share", Number(top10.toFixed(4)), pct(top10), "sum(data.attributes.holders[0..9].percentage)");
+    }
+  } catch (e) {
+    errs.push(fail(ctx, "top_holders", e).message ?? "");
+  }
+  try {
+    const i = await ctx.cg.onchainTokenInfo(mint);
+    const rec = recorder(ctx, i, facts);
+    const holders = i.data.data.attributes.holders;
+    if (holders?.count != null) rec("Holder count", holders.count, holders.count.toLocaleString("en-US"), "data.attributes.holders.count");
+  } catch (e) {
+    errs.push(fail(ctx, "token_info", e).message ?? "");
+  }
+  return facts.length ? done(facts, errs.join("; ") || undefined) : { ok: false, message: errs.join("; "), facts: [] };
+}
+
+export async function securityTool(ctx: ToolContext, mint: string): Promise<ToolResult> {
+  const facts: Fact[] = [];
+  const msgs: string[] = [];
+  let cgMint: string | null | undefined, cgFreeze: string | null | undefined;
+  try {
+    const i = await ctx.cg.onchainTokenInfo(mint);
+    const rec = recorder(ctx, i, facts);
+    const a = i.data.data.attributes;
+    cgMint = a.mint_authority;
+    cgFreeze = a.freeze_authority;
+    if (a.gt_score != null) rec("GeckoTerminal score", a.gt_score, `${a.gt_score.toFixed(1)}/100`, "data.attributes.gt_score");
+    rec("Mint authority (CoinGecko)", a.mint_authority ?? "unknown", `${a.mint_authority ?? "unknown"}`, "data.attributes.mint_authority");
+    rec("Freeze authority (CoinGecko)", a.freeze_authority ?? "unknown", `${a.freeze_authority ?? "unknown"}`, "data.attributes.freeze_authority");
+    rec("Honeypot flag (CoinGecko)", a.is_honeypot ?? "unknown", `${a.is_honeypot ?? "unknown"}`, "data.attributes.is_honeypot");
+    if (a.is_honeypot === "yes") ctx.state.signals.isHoneypot = true;
+    ctx.state.categories = a.categories;
+  } catch (e) {
+    msgs.push(fail(ctx, "token_info", e).message ?? "");
+  }
+  try {
+    const r = await ctx.sol.getMintAuthorities(mint);
+    const rec = recorder(ctx, r, facts);
+    const m = r.data;
+    rec("Mint authority (Solana RPC)", m.mintAuthority ?? "revoked", m.mintAuthority ? `ACTIVE (${shortAddr(m.mintAuthority)})` : "revoked", "value.data.parsed.info.mintAuthority");
+    rec("Freeze authority (Solana RPC)", m.freezeAuthority ?? "revoked", m.freezeAuthority ? `ACTIVE (${shortAddr(m.freezeAuthority)})` : "revoked", "value.data.parsed.info.freezeAuthority");
+    rec("Token program", m.program, shortAddr(m.program), "value.owner");
+    ctx.state.signals.mintAuthorityActive = m.mintAuthority !== null;
+    ctx.state.signals.freezeAuthorityActive = m.freezeAuthority !== null;
+    const yes = (v: string | null | undefined) => (v === "yes" ? true : v === "no" ? false : undefined);
+    const mm = yes(cgMint), fm = yes(cgFreeze);
+    if ((mm !== undefined && mm !== (m.mintAuthority !== null)) || (fm !== undefined && fm !== (m.freezeAuthority !== null))) {
+      ctx.state.signals.authorityMismatch = true;
+    }
+  } catch (e) {
+    msgs.push(fail(ctx, "solana_authorities", e).message ?? "");
+  }
+  return facts.length ? done(facts, msgs.join("; ") || undefined) : { ok: false, message: msgs.join("; "), facts: [] };
+}
+
+export async function priceHistoryTool(ctx: ToolContext, coinId: string | null | undefined, days = 30): Promise<ToolResult> {
+  const id = coinId ?? ctx.state.coinId;
+  if (!id) return { ok: false, message: "No CoinGecko coin id (token is onchain-only); price history unavailable.", facts: [] };
+  try {
+    const c = await ctx.cg.marketChart(id, days);
+    const facts: Fact[] = [];
+    const rec = recorder(ctx, c, facts);
+    const prices = c.data.prices.map((p) => p[1]);
+    if (prices.length < 2) return { ok: false, message: "Not enough price history.", facts: [] };
+    const first = prices[0] as number, last = prices[prices.length - 1] as number;
+    const change = ((last - first) / first) * 100;
+    ctx.state.signals.priceChange30dPct = change;
+    rec(`Price change over ${days}d`, Number(change.toFixed(2)), pct(change), "(prices[last]-prices[0])/prices[0]");
+    rec(`${days}d high`, Math.max(...prices), usd(Math.max(...prices)), "max(prices[].1)");
+    rec(`${days}d low`, Math.min(...prices), usd(Math.min(...prices)), "min(prices[].1)");
+    const vols = c.data.total_volumes.map((v) => v[1]);
+    if (vols.length) {
+      const avg = vols.reduce((a, b) => a + b, 0) / vols.length;
+      rec(`Avg daily volume (${days}d)`, Math.round(avg), usd(avg), "mean(total_volumes[].1)");
+    }
+    return done(facts);
+  } catch (e) {
+    return fail(ctx, "price_history", e);
+  }
+}
+
+export async function comparablesTool(ctx: ToolContext, coinId: string | null | undefined): Promise<ToolResult> {
+  const id = coinId ?? ctx.state.coinId;
+  if (!id) return { ok: false, message: "No CoinGecko coin id; category comparables unavailable.", facts: [] };
+  try {
+    const coin = await ctx.cg.coin(id);
+    const facts: Fact[] = [];
+    const recCoin = recorder(ctx, coin, facts);
+    const names = coin.data.categories ?? [];
+    if (names.length) recCoin("CoinGecko categories", names.join(", "), names.slice(0, 4).join(", "), "categories");
+    const cats = await ctx.cg.categories();
+    const matched = cats.data.filter((c) => names.includes(c.name) && c.market_cap);
+    matched.sort((a, b) => (a.market_cap ?? 0) - (b.market_cap ?? 0)); // most specific = smallest
+    const cat = matched[0];
+    if (!cat) return done(facts, "No matching CoinGecko category with market data.");
+    const recCat = recorder(ctx, cats, facts);
+    recCat(`Category "${cat.name}" market cap`, cat.market_cap, usd(cat.market_cap), `[id=${cat.id}].market_cap`);
+    const m = await ctx.cg.marketsByCategory(cat.id, 6);
+    const recM = recorder(ctx, m, facts);
+    const peers = m.data.filter((x) => x.id !== id).slice(0, 4);
+    peers.forEach((p, idx) =>
+      recM(`Comparable #${idx + 1}: ${p.name} (${p.symbol.toUpperCase()}) market cap`, p.market_cap, usd(p.market_cap), `[id=${p.id}].market_cap`),
+    );
+    return done(facts);
+  } catch (e) {
+    return fail(ctx, "comparables", e);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* LLM tool-calling schema + dispatcher                                */
+
+export const TOOL_SCHEMAS = [
+  { name: "resolve_token", description: "Resolve a Solana token mint address or ticker/name to a Solana mint.", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
+  { name: "token_overview", description: "CoinGecko onchain: price, market cap, FDV, 24h volume, liquidity for a Solana mint.", parameters: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "pools", description: "CoinGecko onchain: top DEX pools, liquidity, volume, pool age for a Solana mint.", parameters: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "holders", description: "CoinGecko onchain: top holders concentration and holder count.", parameters: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "security", description: "Mint/freeze authority and honeypot flags from CoinGecko, verified directly against Solana RPC.", parameters: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "price_history", description: "CoinGecko market chart: price change, high/low and average volume over N days (needs a CoinGecko listing).", parameters: { type: "object", properties: { days: { type: "number" } } } },
+  { name: "comparables", description: "CoinGecko category comparables (peers by market cap).", parameters: { type: "object", properties: {} } },
+] as const;
+
+export async function runTool(ctx: ToolContext, name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  const mint = String(args.mint ?? ctx.state.mint ?? "");
+  switch (name) {
+    case "resolve_token": return resolveToken(ctx, String(args.query ?? ""));
+    case "token_overview": return tokenOverview(ctx, mint);
+    case "pools": return poolsTool(ctx, mint);
+    case "holders": return holdersTool(ctx, mint);
+    case "security": return securityTool(ctx, mint);
+    case "price_history": return priceHistoryTool(ctx, undefined, Number(args.days ?? 30));
+    case "comparables": return comparablesTool(ctx, undefined);
+    default: return { ok: false, message: `Unknown tool ${name}`, facts: [] };
+  }
+}
+
+/** Deterministic evidence gathering: runs every tool in a fixed order. */
+export async function gatherEvidence(ctx: ToolContext, query: string): Promise<void> {
+  const r = await resolveToken(ctx, query);
+  const mint = ctx.state.mint;
+  if (!r.ok || !mint) throw new Error(r.message ?? "Could not resolve token");
+  await tokenOverview(ctx, mint);
+  await poolsTool(ctx, mint);
+  await holdersTool(ctx, mint);
+  await securityTool(ctx, mint);
+  await priceHistoryTool(ctx, undefined, 30);
+  await comparablesTool(ctx, undefined);
+}
