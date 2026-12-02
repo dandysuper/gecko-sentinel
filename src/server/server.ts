@@ -60,6 +60,14 @@ const STATIC: Record<string, [string, string, string?]> = {
   "/theme.js": ["theme.js", "text/javascript; charset=utf-8"],
   "/style.css": ["style.css", "text/css; charset=utf-8"],
   "/icon.png": ["icon.png", "image/png"],
+  "/icon-512.png": ["icon-512.png", "image/png"],
+  "/favicon-32.png": ["favicon-32.png", "image/png"],
+  "/favicon.ico": ["favicon.ico", "image/x-icon"],
+  "/apple-touch-icon.png": ["apple-touch-icon.png", "image/png"],
+  "/logo.png": ["logo.png", "image/png"],
+  "/logo.webp": ["logo.webp", "image/webp"],
+  "/og.png": ["og.png", "image/png"],
+  "/og.webp": ["og.webp", "image/webp"],
   "/fonts/inter.woff2": ["fonts/inter.woff2", "font/woff2", "public, max-age=31536000, immutable"],
   "/fonts/display.woff2": ["fonts/display.woff2", "font/woff2", "public, max-age=31536000, immutable"],
 };
@@ -244,7 +252,8 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
       const isPage = staticEntry[1].startsWith("text/html");
       if (isPage || staticEntry[1].startsWith("text/css")) {
         const v = deps.assetVersion ?? process.env.ASSET_VERSION ?? "dev";
-        buf = Buffer.from(buf.toString("utf8").replaceAll("__ASSET_V__", v), "utf8");
+        const base = (deps.publicBaseUrl ?? process.env.PUBLIC_BASE_URL ?? "").replace(/\/$/, "");
+        buf = Buffer.from(buf.toString("utf8").replaceAll("__ASSET_V__", v).replaceAll("__PUBLIC_BASE__", base), "utf8");
       }
       const cache = isPage ? "no-store, no-cache, must-revalidate" : (staticEntry[2] ?? "public, max-age=31536000, immutable");
       const headers: Record<string, string> = { "content-type": staticEntry[1], "cache-control": cache, "x-content-type-options": "nosniff" };
@@ -300,7 +309,7 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
         const why = a.policy.rules.filter((r) => r.status === "block" || r.status === "missing").map((r) => r.text).slice(0, 2).join(" ");
         return send(res, 200, {
           type: "action",
-          icon: `${origin}/icon.png`,
+          icon: `${origin}/icon.png?v=${deps.assetVersion ?? process.env.ASSET_VERSION ?? "dev"}`,
           title: `ApeGuard: ${p.symbol ?? "token"} policy check`,
           description: `Verdict: ${a.policy.verdict}${a.policy.verdict === "PASS" ? " so far (swap quote price check runs when you press Buy)" : ""}. ${blocked ? why : "Checked against your policy with CoinGecko onchain data, Solana RPC and a live Jupiter quote; a swap transaction is only built if everything passes. You sign in your own wallet."}`,
           label: "Check & buy",

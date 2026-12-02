@@ -31,7 +31,15 @@ describe("static + CORS", () => {
     expect(html).toContain("ApeGuard");
     const icon = await fetch(base + "/icon.png");
     expect(icon.headers.get("content-type")).toBe("image/png");
+    expect((await icon.arrayBuffer()).byteLength).toBeGreaterThan(1000);
     expect((await fetch(base + "/vendor/web3.js")).status).toBe(200);
+    expect((await fetch(base + "/logo.webp")).headers.get("content-type")).toBe("image/webp");
+    expect((await fetch(base + "/og.png")).headers.get("content-type")).toBe("image/png");
+    expect((await fetch(base + "/favicon.ico")).headers.get("content-type")).toMatch(/icon/);
+    const headIcon = await fetch(base + "/icon.png", { method: "HEAD" });
+    expect(headIcon.status).toBe(200);
+    expect(headIcon.headers.get("content-type")).toBe("image/png");
+    expect((await headIcon.text()).length).toBe(0);
     expect((await fetch(base + "/../package.json")).status).toBe(404);
   });
   it("serves CSS as text/css, versions asset URLs, and answers HEAD without JSON", async () => {
@@ -46,6 +54,10 @@ describe("static + CORS", () => {
     const html = await page.text();
     expect(html).toMatch(/style\.css\?v=/);
     expect(html).not.toContain("__ASSET_V__");
+    expect(html).not.toContain("__PUBLIC_BASE__");
+    expect(html).toMatch(/apple-touch-icon/);
+    expect(html).toMatch(/og\.png\?v=/);
+    expect(html).toContain("https://apeguard.test/og.png");
     const headCss = await fetch(base + "/style.css", { method: "HEAD" });
     expect(headCss.status).toBe(200);
     expect(headCss.headers.get("content-type")).toMatch(/^text\/css/);
@@ -99,7 +111,7 @@ describe("Solana Action", () => {
     expect(r.headers.get("x-action-version")).toBe(ACTION_VERSION);
     const j = await J(r);
     expect(j.type).toBe("action");
-    expect(j.icon).toBe("https://apeguard.test/icon.png");
+    expect(j.icon).toBe("https://apeguard.test/icon.png?v=dev");
     expect(j.title).toContain("policy check");
     expect(j.label).toBeTruthy();
     expect(j.links.actions.length).toBeGreaterThanOrEqual(3);

@@ -9,3 +9,4 @@ coverage/
 out/
 app-config.json
 catalyst-debug.log
+__pycache__/

@@ -1,4 +1,7 @@
+<p align="center"><img src="assets/brand/logo-rounded.png" width="160" height="160" alt="ApeGuard — ape head in a shield, mint-green glow" /></p>
+
 # ApeGuard
+
 
 > A **pre-trade risk agent for Solana memecoins**. Paste a mint: ApeGuard gathers CoinGecko onchain evidence and Solana RPC facts, checks them against **your own risk policy**, and writes a memo where **every figure is traceable** to the endpoint (or RPC call) it came from. It will only prepare a wallet-signed swap when your policy says PASS. (Repo: `gecko-sentinel`, the evidence engine ApeGuard is built on.)
 
