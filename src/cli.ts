@@ -6,12 +6,13 @@ import { CoinGeckoApi } from "./coingecko/endpoints.js";
 import { SolanaClient } from "./solana/client.js";
 import { OpenAICompatibleProvider } from "./llm/client.js";
 import { analyzeToken } from "./agent/analyze.js";
+import { DEFAULT_POLICY, parsePolicy } from "./policy/policy.js";
 import { postTelegram, renderBrief, runScout } from "./scout/scout.js";
 
-const USAGE = `gecko-sentinel: Solana token due-diligence + new-pool scout (CoinGecko API)
+const USAGE = `ApeGuard (gecko-sentinel): pre-trade Solana memecoin risk agent + new-pool scout (CoinGecko API)
 
 Usage:
-  gecko-sentinel analyze <mint|ticker> [--no-llm] [--agent] [--out memo.md]
+  gecko-sentinel analyze <mint|ticker> [--no-llm] [--agent] [--policy policy.json] [--out memo.md]
   gecko-sentinel scout [--post] [--min-liquidity 5000] [--max-pools 10]
   gecko-sentinel --help
 `;
@@ -24,6 +25,7 @@ async function main(argv: string[]): Promise<number> {
       "no-llm": { type: "boolean" },
       agent: { type: "boolean" },
       out: { type: "string" },
+      policy: { type: "string" },
       post: { type: "boolean" },
       "min-liquidity": { type: "string" },
       "max-pools": { type: "string" },
@@ -36,9 +38,10 @@ async function main(argv: string[]): Promise<number> {
     return cmd || values.help ? 0 : 1;
   }
   const cfg = loadConfig();
-  if (!cfg.coingeckoApiKey) {
-    process.stderr.write("COINGECKO_API_KEY is missing. Copy .env.example to .env and add your key.\n");
-    return 2;
+  if (cfg.coingeckoKeyType === "keyless") {
+    process.stderr.write(
+      "No COINGECKO_API_KEY: using CoinGecko's keyless public onchain API (GeckoTerminal). Analyst-only data (top holders, top traders, coin history) will show as data gaps.\n",
+    );
   }
   const cg = new CoinGeckoApi(new CoinGeckoClient({ apiKey: cfg.coingeckoApiKey, baseUrl: cfg.coingeckoBaseUrl, keyType: cfg.coingeckoKeyType }));
   const sol = new SolanaClient(cfg.solanaRpcUrl);
@@ -49,7 +52,12 @@ async function main(argv: string[]): Promise<number> {
       return 1;
     }
     const llm = !values["no-llm"] && cfg.llm ? new OpenAICompatibleProvider(cfg.llm) : null;
-    const r = await analyzeToken({ cg, sol, llm, agentMode: Boolean(values.agent) }, arg);
+    let policy = DEFAULT_POLICY;
+    if (values.policy) {
+      const { readFile } = await import("node:fs/promises");
+      policy = parsePolicy(JSON.parse(await readFile(values.policy, "utf8")));
+    }
+    const r = await analyzeToken({ cg, sol, llm, agentMode: Boolean(values.agent), policy }, arg);
     if (r.dropped.length) process.stderr.write(`Dropped ${r.dropped.length} uncited sentence(s) from the LLM summary.\n`);
     if (values.out) {
       const { writeFile } = await import("node:fs/promises");
