@@ -33,6 +33,26 @@ describe("scout", () => {
     expect(text).toContain("solana-rpc:getAccountInfo/");
   });
 
+  it("vetted mode uses the Analyst megafilter and cites it (TEST FIXTURE)", async () => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const cg = new CoinGeckoApi(new CoinGeckoClient({ apiKey: "k", fetch: mockFetch({}, calls), minIntervalMs: 0 }));
+    const b = await runScout({ cg, sol: new SolanaClient("http://stub", stubRpc({ mintAuthority: null, freezeAuthority: null })) }, { minLiquidityUsd: 5000, maxPools: 10, vetted: true });
+    expect(b.entries[0]?.line).toContain("VETTED / SOL");
+    const u = calls.map((c) => c.url).find((x) => x.includes("megafilter"))!;
+    expect(u).toContain("checks=no_honeypot");
+    expect(u).toContain("pool_created_hour_max=72");
+    expect(renderBrief(b)).toContain("/onchain/pools/megafilter");
+  });
+
+  it("vetted mode falls back to new_pools when the megafilter is unavailable", async () => {
+    const mf = mockFetch();
+    const fetch = (u: string, i?: RequestInit) => mf(u.replace("/api/v2/", "/api/v3/onchain/"), i); // keyless host -> fixture table
+    const cg = new CoinGeckoApi(new CoinGeckoClient({ apiKey: undefined, keyType: "keyless", fetch, minIntervalMs: 0 }));
+    const b = await runScout({ cg, sol: new SolanaClient("http://stub", stubRpc({ mintAuthority: null, freezeAuthority: null })) }, { minLiquidityUsd: 5000, maxPools: 10, vetted: true });
+    expect(b.entries[0]?.line).toContain("NEWA / SOL");
+    expect(b.errors.join()).toMatch(/megafilter unavailable/);
+  });
+
   it("posts to Telegram", async () => {
     let body = "";
     await postTelegram({ token: "T", chatId: "1" }, "hello", (async (_u: string, i: RequestInit) => ((body = String(i.body)), new Response("{}"))) as never);

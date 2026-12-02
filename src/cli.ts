@@ -17,7 +17,7 @@ Usage:
   gecko-sentinel analyze <mint|ticker> [--no-llm] [--agent] [--policy policy.json] [--amount-sol 0.1 [--slippage-bps 50]] [--out memo.md]
   gecko-sentinel prepare <mint> --wallet <public-address> --amount-sol 0.1 [--policy policy.json]
       (builds an UNSIGNED swap only if the policy says PASS; verifies + simulates it; never signs or sends)
-  gecko-sentinel scout [--post] [--min-liquidity 5000] [--max-pools 10]
+  gecko-sentinel scout [--vetted] [--post] [--min-liquidity 5000] [--max-pools 10]
   gecko-sentinel --help
 `;
 
@@ -32,6 +32,7 @@ async function main(argv: string[]): Promise<number> {
       policy: { type: "string" },
       "amount-sol": { type: "string" },
       wallet: { type: "string" },
+      vetted: { type: "boolean" },
       "slippage-bps": { type: "string" },
       post: { type: "boolean" },
       "min-liquidity": { type: "string" },
@@ -108,6 +109,7 @@ async function main(argv: string[]): Promise<number> {
       {
         minLiquidityUsd: values["min-liquidity"] ? Number(values["min-liquidity"]) : cfg.scout.minLiquidityUsd,
         maxPools: values["max-pools"] ? Number(values["max-pools"]) : cfg.scout.maxPools,
+        vetted: values.vetted ?? cfg.coingeckoKeyType !== "keyless",
       },
     );
     const text = renderBrief(brief);

@@ -224,7 +224,7 @@ export class CoinGeckoApi {
   onchainTopTraders(mint: string, traders = 10): Promise<Sourced<TopTraders>> {
     return this.client.get(
       `/onchain/networks/${SOLANA}/tokens/${mint}/top_traders`,
-      { traders, sort: "realized_pnl_usd_desc" },
+      { traders }, // default sort is realized_pnl_usd_desc; passing it explicitly returns HTTP 500 (observed Dec 2 2026)
       "/onchain/networks/{network_id}/tokens/{token_address}/top_traders",
     );
   }

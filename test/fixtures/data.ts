@@ -41,6 +41,9 @@ export const fixtures: Record<string, unknown> = {
       [1795910400, 0.0010, 0.0011, 0.0009, 0.0010, 4000],
     ] } },
   },
+  "/onchain/pools/megafilter": {
+    data: [{ id: "solana_V1", attributes: { name: "VETTED / SOL", address: "V1", pool_created_at: "2026-12-01T23:00:00Z", reserve_in_usd: "50000", volume_usd: { h24: "9000" }, price_change_percentage: { h24: "12" }, transactions: { h24: { buys: 40, sells: 30 } } }, relationships: { base_token: { data: { id: "solana_" + "8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump" } }, dex: { data: { id: "raydium" } } } }],
+  },
   [`/coins/${COIN_ID}/market_chart`]: {
     prices: [[1, 0.0015], [2, 0.0018], [3, 0.002108]],
     total_volumes: [[1, 100000], [2, 200000], [3, 300000]],

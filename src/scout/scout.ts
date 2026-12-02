@@ -7,6 +7,8 @@ export interface ScoutOptions {
   minLiquidityUsd: number;
   maxPools: number;
   now?: () => Date;
+  /** Analyst: pre-filter with the pool megafilter (young, liquid, no honeypot, top-10 holders <= 60%). Falls back to new_pools. */
+  vetted?: boolean;
 }
 
 export interface ScoutEntry {
@@ -32,7 +34,23 @@ export interface ScoutBrief {
 export async function runScout(deps: { cg: CoinGeckoApi; sol: SolanaClient }, opts: ScoutOptions): Promise<ScoutBrief> {
   const ledger = new Ledger();
   const errors: string[] = [];
-  const res = await deps.cg.onchainNewPools();
+  let res = await deps.cg.onchainNewPools().catch(() => null);
+  if (opts.vetted) {
+    try {
+      const v = await deps.cg.onchainMegafilter({
+        pool_created_hour_max: 72,
+        reserve_in_usd_min: opts.minLiquidityUsd,
+        checks: "no_honeypot",
+        top_10_holders_percentage_max: 60,
+        sort: "pool_created_at_desc",
+      });
+      if (v.data.data.length) res = v;
+      else errors.push("megafilter returned no pools for the vetted filter; fell back to the raw new_pools list");
+    } catch (e) {
+      errors.push(`megafilter unavailable (${e instanceof Error ? e.message.slice(0, 80) : String(e)}); fell back to new_pools`);
+    }
+  }
+  if (!res) res = await deps.cg.onchainNewPools();
   const src = ledger.addSource(res.source);
   const pools = res.data.data;
   const candidates = pools
