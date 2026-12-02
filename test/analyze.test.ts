@@ -14,7 +14,7 @@ function deps(rpc = { mintAuthority: null as string | null, freezeAuthority: nul
 describe("analyzeToken (no LLM)", () => {
   it("builds a memo where every figure row has a source and a link", async () => {
     const r = await analyzeToken(deps(), MINT);
-    expect(r.memo).toContain("# Due-diligence memo: Wojak (WOJAK)");
+    expect(r.memo).toContain("# ApeGuard risk memo: Wojak (WOJAK)");
     expect(r.memo).toContain("$2.11M"); // FDV
     expect(r.memo).toContain("Top-10 holders share");
     expect(r.memo).toContain("Mint authority (Solana RPC)");
@@ -78,5 +78,38 @@ describe("analyzeToken (with LLM)", () => {
     const r = await analyzeToken({ ...deps(), llm }, MINT);
     expect(r.memo).toContain("LLM summary skipped");
     expect(r.memo).toContain("## Figures");
+  });
+});
+
+describe("analyzeToken policy wiring (fixtures)", () => {
+  it("adds a cited policy verdict to the memo", async () => {
+    const r = await analyzeToken(deps(), MINT);
+    // fixture: top-10 share 44.75% sits between warn (35%) and max (50%)
+    expect(r.policy.verdict).toBe("WARN");
+    expect(r.memo).toContain("## ApeGuard policy verdict: **WARN**");
+    expect(r.memo).toContain("Policy: **WARN**");
+    expect(r.memo).toMatch(/`top10_holders`: .*\[F\d+\]\(/);
+  });
+
+  it("BLOCKs and refuses when the mint authority is active", async () => {
+    const r = await analyzeToken(deps({ mintAuthority: "AuthXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", freezeAuthority: null }), MINT);
+    expect(r.policy.verdict).toBe("BLOCK");
+    expect(r.memo).toContain("will not build a swap");
+  });
+
+  it("gives the LLM the verdict and still enforces citations", async () => {
+    let prompt = "";
+    const llm: LlmProvider = {
+      async chat(messages) {
+        prompt = messages.map((m) => m.content).join("\n");
+        return { role: "assistant", content: "Verdict: WARN because holder concentration is high [F1]. It will moon 1000x." };
+      },
+    };
+    const r = await analyzeToken({ ...deps(), llm }, MINT);
+    expect(prompt).toContain("The deterministic policy engine already decided: WARN");
+    expect(prompt).toContain("Policy: max top-10 holder share");
+    expect(r.narrated).toBe(true);
+    expect(r.memo).not.toContain("1000x");
+    expect(r.dropped).toEqual(["It will moon 1000x."]);
   });
 });

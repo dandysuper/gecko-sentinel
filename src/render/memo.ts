@@ -2,12 +2,15 @@ import type { Ledger } from "../ledger.js";
 import type { Flag } from "../agent/flags.js";
 import { riskLevel } from "../agent/flags.js";
 import { linkCitations } from "./citations.js";
+import { renderPolicy, type PolicyReport } from "../policy/policy.js";
 
 export interface MemoInput {
   title: string;
   mint: string;
   ledger: Ledger;
   flags: Flag[];
+  /** ApeGuard policy verdict (optional for legacy callers). */
+  policy?: PolicyReport;
   /** LLM narrative already passed through enforceCitations (optional). */
   narrative?: string;
   generatedAt: string;
@@ -20,12 +23,13 @@ const refs = (ids: string[]) => ids.map((i) => `[${i}]`).join(" ");
 export function renderMemo(m: MemoInput): string {
   const { ledger } = m;
   const out: string[] = [];
-  out.push(`# Due-diligence memo: ${m.title}`);
-  out.push(`Mint: \`${m.mint}\` · Generated ${m.generatedAt} · Risk: **${riskLevel(m.flags)}**`);
+  out.push(`# ApeGuard risk memo: ${m.title}`);
+  out.push(`Mint: \`${m.mint}\` · Generated ${m.generatedAt} · Risk: **${riskLevel(m.flags)}**${m.policy ? ` · Policy: **${m.policy.verdict}**` : ""}`);
   out.push("");
   if (m.narrative) {
     out.push("## Summary", linkCitations(m.narrative, ledger), "");
   }
+  if (m.policy) out.push(...renderPolicy(m.policy).map((l) => linkCitations(l, ledger)), "");
   out.push("## Risk flags");
   if (m.flags.length === 0) out.push("- No rule-based flags triggered.");
   for (const f of m.flags) out.push(`- **${f.severity.toUpperCase()}**: ${f.text} ${linkCitations(refs(f.factIds), ledger)}`.trimEnd());

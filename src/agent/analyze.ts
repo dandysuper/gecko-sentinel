@@ -5,12 +5,16 @@ import { computeFlags, type Flag } from "./flags.js";
 import { runAgent, summarizeLedger } from "./agent.js";
 import { renderMemo } from "../render/memo.js";
 import type { LlmProvider } from "../llm/client.js";
+import { DEFAULT_POLICY, evaluatePolicy, type Policy, type PolicyReport } from "../policy/policy.js";
 
 export interface AnalyzeResult {
   memo: string;
   mint: string;
   flags: Flag[];
+  policy: PolicyReport;
   dropped: string[];
+  /** True when the LLM narrative was produced (and citation-checked). */
+  narrated: boolean;
 }
 
 /**
@@ -18,7 +22,7 @@ export interface AnalyzeResult {
  * The LLM only writes the narrative on top, and uncited numeric sentences are dropped.
  */
 export async function analyzeToken(
-  deps: { cg: CoinGeckoApi; sol: SolanaClient; llm?: LlmProvider | null; agentMode?: boolean; now?: () => Date },
+  deps: { cg: CoinGeckoApi; sol: SolanaClient; llm?: LlmProvider | null; agentMode?: boolean; now?: () => Date; policy?: Policy },
   query: string,
 ): Promise<AnalyzeResult> {
   const ctx = newContext(deps.cg, deps.sol);
@@ -32,11 +36,13 @@ export async function analyzeToken(
   }
   const mint = ctx.state.mint as string;
   const flags = computeFlags(ctx.state.signals, ctx.ledger);
+  const now = deps.now?.() ?? new Date();
+  const policy = evaluatePolicy(ctx.state.signals, ctx.ledger, deps.policy ?? DEFAULT_POLICY, { now });
   let narrative: string | undefined = agentNarrative?.narrative || undefined;
   let dropped: string[] = agentNarrative?.dropped ?? [];
   if (deps.llm && !agentNarrative) {
     try {
-      const r = await summarizeLedger(ctx, deps.llm);
+      const r = await summarizeLedger(ctx, deps.llm, policy);
       narrative = r.narrative || undefined;
       dropped = r.dropped;
     } catch (e) {
@@ -48,9 +54,10 @@ export async function analyzeToken(
     mint,
     ledger: ctx.ledger,
     flags,
+    policy,
     narrative,
-    generatedAt: (deps.now?.() ?? new Date()).toISOString(),
+    generatedAt: now.toISOString(),
     errors: ctx.state.errors,
   });
-  return { memo, mint, flags, dropped };
+  return { memo, mint, flags, policy, dropped, narrated: Boolean(narrative) };
 }
