@@ -12,7 +12,7 @@ for (const l of fs.readFileSync(envf, "utf8").split("\n")) {
   const m = l.match(/^([A-Z0-9_]+)=(.*)$/);
   if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
 }
-const keep = ["COINGECKO_PRO_API_KEY", "LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"];
+const keep = ["COINGECKO_PRO_API_KEY", "LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "EDGE_SECRET"];
 const vars = { TRUST_PROXY: "1", DAILY_UPSTREAM_CAP: "3000", NODE_ENV: "production" };
 for (const k of keep) if (env[k]) vars[k] = env[k];
 if (pub) vars.PUBLIC_BASE_URL = pub;

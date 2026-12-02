@@ -179,4 +179,18 @@ describe("abuse protection", () => {
     expect((await run(false)).filter((c) => c === 429).length).toBeGreaterThanOrEqual(1);
     expect((await run(true)).filter((c) => c === 429).length).toBe(0);
   });
+  it("edge secret: x-apeguard-client-ip is only trusted with the right secret", async () => {
+    const { deps } = setup();
+    const lim = { analyzePerMin: 2, preparePerMin: 100, maxInFlight: 4, cacheTtlMs: 0, maxAmountSol: 1 };
+    const run = async (secret: string) => {
+      const s = await startServer({ ...deps, secrets: [KEY], trustProxy: true, edgeSecret: "s3cret-value", limits: lim }, 0);
+      const b = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+      const codes: number[] = [];
+      for (let i = 0; i < 4; i++) codes.push((await fetch(`${b}/api/analyze?mint=${MINT}`, { headers: { "x-apeguard-client-ip": `198.51.100.${i}`, "x-apeguard-edge-secret": secret } })).status);
+      s.close();
+      return codes;
+    };
+    expect((await run("wrong")).filter((c) => c === 429).length).toBeGreaterThanOrEqual(1);
+    expect((await run("s3cret-value")).filter((c) => c === 429).length).toBe(0);
+  });
 });

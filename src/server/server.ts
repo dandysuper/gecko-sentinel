@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { timingSafeEqual } from "node:crypto";
 import { analyzeToken, type AnalyzeResult } from "../agent/analyze.js";
 import { prepareSwap, type SwapRpc } from "../swap/prepare.js";
 import { isSolanaAddress, type SolanaClient } from "../solana/client.js";
@@ -29,6 +30,8 @@ export interface ServerDeps {
   trustProxy?: boolean;
   /** Also honour cf-connecting-ip. Only enable when the origin is reachable exclusively through Cloudflare (it is spoofable otherwise). */
   trustCloudflare?: boolean;
+  /** Shared secret set by our Cloudflare Worker: when a request carries it (x-apeguard-edge-secret), x-apeguard-client-ip is trusted as the client IP. */
+  edgeSecret?: string;
   publicDir?: string;
   limits?: { analyzePerMin: number; preparePerMin: number; maxInFlight: number; cacheTtlMs: number; maxAmountSol: number; dailyUpstreamCap?: number };
 }
@@ -92,6 +95,14 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
   const scrub = (s: string) => (deps.secrets ?? []).filter(Boolean).reduce((acc, k) => acc.split(k).join("***"), s);
 
   function clientIp(req: IncomingMessage): string {
+    if (deps.edgeSecret) {
+      const given = req.headers["x-apeguard-edge-secret"];
+      const ip = req.headers["x-apeguard-client-ip"];
+      if (typeof given === "string" && typeof ip === "string" && ip.length < 64) {
+        const a = Buffer.from(given), b = Buffer.from(deps.edgeSecret);
+        if (a.length === b.length && timingSafeEqual(a, b)) return ip;
+      }
+    }
     if (deps.trustProxy) {
       const cf = req.headers["cf-connecting-ip"];
       if (deps.trustCloudflare && typeof cf === "string") return cf;

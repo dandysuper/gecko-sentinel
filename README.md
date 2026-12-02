@@ -152,3 +152,10 @@ MIT. Not financial advice.
 requests) and `PUBLIC_BASE_URL`. The server reads `X_ZOHO_CATALYST_LISTEN_PORT` and binds `0.0.0.0` there. Deploy with `catalyst deploy --only appsail:apeguard`.
 Behind Catalyst the per-IP limit keys on the last `X-Forwarded-For` entry (appended by the edge, not spoofable); `cf-connecting-ip` is only honoured with `TRUST_CLOUDFLARE=1`.
 Note: Catalyst's edge answers CORS preflight without CORS headers; put a Cloudflare Worker in front (see apeguard-notes) for browser Blinks clients.
+
+### Public domain (Cloudflare)
+
+`apeguard.jebus.bond` is a proxied CNAME to the AppSail host plus the Worker in `deploy/cloudflare/apeguard-proxy.js` (route `apeguard.jebus.bond/*`).
+The Worker rewrites the upstream Host, answers CORS preflight with the Solana Actions headers, and forwards the real client IP as `x-apeguard-client-ip`
+together with `x-apeguard-edge-secret` (Worker secret binding `EDGE_SECRET`, same value as the AppSail env var `EDGE_SECRET`). The server only trusts that IP header
+when the secret matches (constant-time compare), so the direct AppSail URL cannot be used to spoof IPs.
