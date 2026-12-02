@@ -259,7 +259,7 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
           type: "action",
           icon: `${origin}/icon.png`,
           title: `ApeGuard: ${p.symbol ?? "token"} policy check`,
-          description: `Verdict: ${a.policy.verdict}. ${blocked ? why : "Checked against your policy with CoinGecko onchain data, Solana RPC and a live Jupiter quote; a swap transaction is only built if everything passes. You sign in your own wallet."}`,
+          description: `Verdict: ${a.policy.verdict}${a.policy.verdict === "PASS" ? " so far (swap quote price check runs when you press Buy)" : ""}. ${blocked ? why : "Checked against your policy with CoinGecko onchain data, Solana RPC and a live Jupiter quote; a swap transaction is only built if everything passes. You sign in your own wallet."}`,
           label: "Check & buy",
           ...(blocked ? { disabled: true, error: { message: `Blocked by policy. ${why}` } } : {}),
           links: {

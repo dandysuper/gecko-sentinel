@@ -59,6 +59,19 @@ npm run scout -- --post
 
 No secret ever lands in a URL, memo, or log: the key is sent only as a header and source URLs are recorded without credentials.
 
+## Run the web UI and the Blink
+
+```bash
+npm install
+cp .env.example .env        # add COINGECKO_PRO_API_KEY (optional: LLM_* for the AI narrative)
+npm run serve               # http://127.0.0.1:8787  (PORT / HOST / PUBLIC_BASE_URL / TRUST_PROXY / POLICY_FILE)
+```
+
+- **UI** (`public/`, vanilla JS, no bundler): paste a mint, get a verdict card with cited facts, CoinGecko/GeckoTerminal attribution, and — on PASS — *Prepare swap* → unsigned transaction → *Sign & send in wallet* (wallet-standard / Phantom; the page checks the fee payer is your wallet first).
+- **API:** `GET /api/analyze?mint=&amountSol=&llm=1`, `POST /api/prepare {mint, amountSol, account}`.
+- **Solana Action / Blink:** `GET /actions.json`, `GET /api/actions/swap?mint=<mint>&amountSol=0.1` (metadata + verdict), `POST` same URL with `{"account": "<pubkey>"}` → unsigned base64 transaction **only if the policy passes**, otherwise HTTP 422 `{message}` with `[F#]` citations. Fresh evidence and a fresh quote on every POST. To test in the [Blinks inspector](https://www.blinks.xyz/inspector) / dial.to, expose the server on a public https URL (e.g. a Cloudflare tunnel) and set `PUBLIC_BASE_URL` to it; Action URL = `<base>/api/actions/swap?mint=<mint>`.
+- Limits: ≤1 SOL per request, per-IP rate limits, 2 KiB bodies, upstream errors are scrubbed (keys never appear in responses).
+
 ## How CoinGecko API is used
 
 CoinGecko is the core data layer (`src/coingecko/`). A typed client handles Pro auth, serial request spacing, and retry/backoff on `429`/`5xx` (honouring `Retry-After`). Endpoints used:

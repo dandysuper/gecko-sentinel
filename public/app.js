@@ -72,10 +72,10 @@
 
   /** Text with [F#] markers -> text nodes + clickable chips. */
   function withChips(parent, text) {
-    const re = /\[(F\d+)\]/g; let last = 0, m;
+    const re = /\[(F\d+(?:,\s*F\d+)*)\]/g; let last = 0, m;
     while ((m = re.exec(text))) {
       if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
-      chips(parent, [m[1]]);
+      chips(parent, m[1].split(/,\s*/));
       last = m.index + m[0].length;
     }
     if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
