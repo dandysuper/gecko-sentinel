@@ -1,6 +1,8 @@
-# Gecko Sentinel
+# ApeGuard
 
-> A Solana token due-diligence + new-pool scout agent where **every figure is traceable** to the CoinGecko API endpoint (or Solana RPC call) it came from.
+> A **pre-trade risk agent for Solana memecoins**. Paste a mint: ApeGuard gathers CoinGecko onchain evidence and Solana RPC facts, checks them against **your own risk policy**, and writes a memo where **every figure is traceable** to the endpoint (or RPC call) it came from. It will only prepare a wallet-signed swap when your policy says PASS. (Repo: `gecko-sentinel`, the evidence engine ApeGuard is built on.)
+
+**Status (Dec 2 2026):** evidence engine, policy engine (PASS / WARN / BLOCK with cited facts) and LLM narrative are working; Jupiter quote check, swap/Blink building and the web UI are in progress — see [docs/APEGUARD_PLAN.md](docs/APEGUARD_PLAN.md).
 
 Built for the **Superteam x CoinGecko Long Tail hackathon: [AI Agents with CoinGecko Data](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data)**.
 
@@ -10,6 +12,12 @@ Powered by the [CoinGecko API](https://www.coingecko.com/en/api). Data attributi
 
 1. **`analyze <mint|ticker>`** — gathers price history, onchain pools and liquidity, top-holder concentration, token security flags and category comparables for a Solana token, verifies mint/freeze authority **directly on Solana**, and writes a due-diligence memo. Every row in the memo links to the exact endpoint + JSON path the number was read from.
 2. **`scout`** — scans CoinGecko's newest Solana pools, filters by a liquidity floor, checks each base token's mint/freeze authority via Solana RPC, and posts a daily brief to Telegram (also runs on a GitHub Actions cron).
+
+### Your policy decides, not the LLM
+
+`src/policy/policy.ts` evaluates deterministic rules: mint authority revoked, freeze authority revoked, no honeypot flag, top-10 holder share max (with a warn band), min pool liquidity, min GeckoTerminal score, young-pool warning, and max deviation of the swap quote from the CoinGecko price. Each rule cites both the observed fact **and your threshold** (thresholds are recorded in the evidence ledger as `policy` facts). Missing required evidence **BLOCKs** by default (`onMissing: "block"`). Pass a custom policy with `--policy my-policy.json` (partial JSON over the defaults). The LLM receives the verdict and may only explain it, with `[F#]` citations enforced.
+
+**No CoinGecko key yet?** ApeGuard falls back to CoinGecko's keyless public onchain API (GeckoTerminal, `https://api.geckoterminal.com/api/v2`): token, pools, token info (GT score, authorities, top-10 distribution) work; Analyst-only endpoints show up as data gaps.
 
 ### The traceability rule
 
