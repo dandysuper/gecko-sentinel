@@ -1,7 +1,7 @@
 /** Where a figure came from. API keys are NEVER part of `url`. */
 export interface Source {
   id: string; // S1, S2...
-  kind: "coingecko" | "solana-rpc";
+  kind: "coingecko" | "solana-rpc" | "policy" | "jupiter";
   /** Human label, e.g. "CoinGecko Onchain: token pools". */
   label: string;
   /** Endpoint path template or RPC method, e.g. /onchain/networks/solana/tokens/{address}/pools */

@@ -17,6 +17,10 @@ export interface Signals {
   isHoneypot?: boolean;
   priceChange30dPct?: number;
   fdvToLiquidity?: number;
+  /** GeckoTerminal trust score 0-100 (token info). */
+  gtScore?: number;
+  /** CoinGecko onchain token price in USD. */
+  priceUsd?: number;
 }
 
 export interface ToolContext {
@@ -97,6 +101,8 @@ export async function tokenOverview(ctx: ToolContext, mint: string): Promise<Too
     ctx.state.signals.hasCoinGeckoListing = Boolean(a.coingecko_coin_id);
     rec("Token", `${a.name} (${a.symbol})`, `${a.name} (${a.symbol})`, "data.attributes.name");
     rec("Price (USD)", num(a.price_usd), usd(a.price_usd), "data.attributes.price_usd");
+    const price = num(a.price_usd);
+    if (price !== null && price !== undefined) ctx.state.signals.priceUsd = price;
     const mc = num(a.market_cap_usd), fdv = num(a.fdv_usd);
     rec("Market cap", mc, usd(mc), "data.attributes.market_cap_usd");
     rec("Fully diluted valuation", fdv, usd(fdv), "data.attributes.fdv_usd");
@@ -180,6 +186,7 @@ export async function securityTool(ctx: ToolContext, mint: string): Promise<Tool
     const a = i.data.data.attributes;
     cgMint = a.mint_authority;
     cgFreeze = a.freeze_authority;
+    if (a.gt_score != null) ctx.state.signals.gtScore = a.gt_score;
     if (a.gt_score != null) rec("GeckoTerminal score", a.gt_score, `${a.gt_score.toFixed(1)}/100`, "data.attributes.gt_score");
     rec("Mint authority (CoinGecko)", a.mint_authority ?? "unknown", `${a.mint_authority ?? "unknown"}`, "data.attributes.mint_authority");
     rec("Freeze authority (CoinGecko)", a.freeze_authority ?? "unknown", `${a.freeze_authority ?? "unknown"}`, "data.attributes.freeze_authority");
