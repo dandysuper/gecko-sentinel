@@ -33,6 +33,7 @@ await startServer(
     trustCloudflare: process.env.TRUST_CLOUDFLARE === "1",
     edgeSecret: process.env.EDGE_SECRET || undefined,
     limits: dailyUpstreamCap ? { analyzePerMin: 10, preparePerMin: 4, maxInFlight: 4, cacheTtlMs: 30_000, maxAmountSol: 1, dailyUpstreamCap } : undefined,
+    assetVersion: process.env.ASSET_VERSION,
     secrets: [cfg.coingeckoApiKey ?? "", cfg.llm?.apiKey ?? ""],
   },
   port,

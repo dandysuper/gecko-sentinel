@@ -33,6 +33,8 @@ export interface ServerDeps {
   /** Shared secret set by our Cloudflare Worker: when a request carries it (x-apeguard-edge-secret), x-apeguard-client-ip is trusted as the client IP. */
   edgeSecret?: string;
   publicDir?: string;
+  /** Query-string cache-buster baked into HTML/CSS asset URLs. */
+  assetVersion?: string;
   limits?: { analyzePerMin: number; preparePerMin: number; maxInFlight: number; cacheTtlMs: number; maxAmountSol: number; dailyUpstreamCap?: number };
 }
 
@@ -230,15 +232,25 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
       res.writeHead(204, CORS);
       return void res.end();
     }
-    if (method === "GET" && u.pathname === "/vendor/web3.js") {
-      res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" });
-      return void res.end(await readFile(WEB3_IIFE));
+    if ((method === "GET" || method === "HEAD") && u.pathname === "/vendor/web3.js") {
+      res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" });
+      return void res.end(method === "HEAD" ? undefined : await readFile(WEB3_IIFE));
     }
-    const staticEntry = method === "GET" ? STATIC[u.pathname] : undefined;
+    // HEAD must not 404 through to JSON: Catalyst (and some caches) expose HEAD, and a JSON
+    // body with X-Content-Type-Options: nosniff will be rejected as a stylesheet/font/script.
+    const staticEntry = method === "GET" || method === "HEAD" ? STATIC[u.pathname] : undefined;
     if (staticEntry) {
-      const buf = await readFile(join(publicDir, staticEntry[0]));
-      res.writeHead(200, { "content-type": staticEntry[1], "cache-control": staticEntry[2] ?? "no-cache", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'" });
-      return void res.end(buf);
+      let buf = await readFile(join(publicDir, staticEntry[0]));
+      const isPage = staticEntry[1].startsWith("text/html");
+      if (isPage || staticEntry[1].startsWith("text/css")) {
+        const v = deps.assetVersion ?? process.env.ASSET_VERSION ?? "dev";
+        buf = Buffer.from(buf.toString("utf8").replaceAll("__ASSET_V__", v), "utf8");
+      }
+      const cache = isPage ? "no-store, no-cache, must-revalidate" : (staticEntry[2] ?? "public, max-age=31536000, immutable");
+      const headers: Record<string, string> = { "content-type": staticEntry[1], "cache-control": cache, "x-content-type-options": "nosniff" };
+      if (isPage) headers["content-security-policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'";
+      res.writeHead(200, headers);
+      return void res.end(method === "HEAD" ? undefined : buf);
     }
     if (method === "GET" && u.pathname === "/api/health") return send(res, 200, { ok: true });
 

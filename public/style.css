@@ -1,8 +1,8 @@
 /* ApeGuard UI v2. Design language adapted from a flat, monochrome, alpha-ramp system:
    one ink colour + alpha steps, large squircle cards, pill controls, slow eased blur-rise motion,
    colour only as ambient light (here: the verdict state). Fonts self-hosted (Inter, Instrument Serif; both OFL). */
-@font-face { font-family: "Inter Variable"; font-weight: 100 900; font-display: swap; src: url(/fonts/inter.woff2) format("woff2"); }
-@font-face { font-family: "Instrument Serif"; font-weight: 400; font-display: swap; src: url(/fonts/display.woff2) format("woff2"); }
+@font-face { font-family: "Inter Variable"; font-weight: 100 900; font-display: swap; src: url(/fonts/inter.woff2?v=__ASSET_V__) format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-weight: 400; font-display: swap; src: url(/fonts/display.woff2?v=__ASSET_V__) format("woff2"); }
 
 :root, [data-theme="dark"] {
   --bg:#121214; --ink:#ececee; --tint:255 255 255;

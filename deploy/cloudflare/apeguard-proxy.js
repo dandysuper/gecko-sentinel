@@ -27,9 +27,12 @@ export default {
       headers.set("x-apeguard-client-ip", ip);
       headers.set("x-apeguard-edge-secret", env.EDGE_SECRET);
     }
-    const up = await fetch(new Request(url, { method: request.method, headers, body: request.body, redirect: "manual" }));
+    // Catalyst AppSail does not forward HEAD to the Node process (it returns 200 JSON).
+    // Fetch GET instead and drop the body so HEAD /style.css is text/css, never JSON.
+    const head = request.method === "HEAD";
+    const up = await fetch(new Request(url, { method: head ? "GET" : request.method, headers, body: head ? undefined : request.body, redirect: "manual" }));
     const h = new Headers(up.headers);
     for (const [k, v] of Object.entries(CORS)) if (!h.has(k)) h.set(k, v);
-    return new Response(up.body, { status: up.status, headers: h });
+    return new Response(head ? null : up.body, { status: up.status, headers: h });
   },
 };

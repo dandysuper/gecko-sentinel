@@ -34,6 +34,24 @@ describe("static + CORS", () => {
     expect((await fetch(base + "/vendor/web3.js")).status).toBe(200);
     expect((await fetch(base + "/../package.json")).status).toBe(404);
   });
+  it("serves CSS as text/css, versions asset URLs, and answers HEAD without JSON", async () => {
+    const css = await fetch(base + "/style.css");
+    expect(css.status).toBe(200);
+    expect(css.headers.get("content-type")).toMatch(/^text\/css/);
+    expect(await css.text()).toMatch(/html\s*\{/);
+    const page = await fetch(base + "/");
+    expect(page.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(page.headers.get("cache-control")).toMatch(/no-store/);
+    expect(page.headers.get("content-security-policy")).toMatch(/font-src 'self'/);
+    const html = await page.text();
+    expect(html).toMatch(/style\.css\?v=/);
+    expect(html).not.toContain("__ASSET_V__");
+    const headCss = await fetch(base + "/style.css", { method: "HEAD" });
+    expect(headCss.status).toBe(200);
+    expect(headCss.headers.get("content-type")).toMatch(/^text\/css/);
+    expect(headCss.headers.get("content-type")).not.toMatch(/json/);
+    expect((await headCss.text()).length).toBe(0);
+  });
   it("answers OPTIONS preflight with Actions CORS headers", async () => {
     const r = await fetch(base + "/api/actions/swap", { method: "OPTIONS" });
     expect(r.status).toBe(204);
