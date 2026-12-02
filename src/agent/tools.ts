@@ -206,14 +206,18 @@ export async function securityTool(ctx: ToolContext, mint: string): Promise<Tool
     const r = await ctx.sol.getMintAuthorities(mint);
     const rec = recorder(ctx, r, facts);
     const m = r.data;
-    rec("Mint authority (Solana RPC)", m.mintAuthority ?? "revoked", m.mintAuthority ? `ACTIVE (${shortAddr(m.mintAuthority)})` : "revoked", "value.data.parsed.info.mintAuthority");
-    rec("Freeze authority (Solana RPC)", m.freezeAuthority ?? "revoked", m.freezeAuthority ? `ACTIVE (${shortAddr(m.freezeAuthority)})` : "revoked", "value.data.parsed.info.freezeAuthority");
+    const show = (v: string | null | undefined) => (v === undefined ? "unknown" : v === null ? "revoked" : `ACTIVE (${shortAddr(v)})`);
+    rec("Mint authority (Solana RPC)", m.mintAuthority === undefined ? "unknown" : (m.mintAuthority ?? "revoked"), show(m.mintAuthority), "value.data.parsed.info.mintAuthority");
+    rec("Freeze authority (Solana RPC)", m.freezeAuthority === undefined ? "unknown" : (m.freezeAuthority ?? "revoked"), show(m.freezeAuthority), "value.data.parsed.info.freezeAuthority");
     rec("Token program", m.program, shortAddr(m.program), "value.owner");
-    ctx.state.signals.mintAuthorityActive = m.mintAuthority !== null;
-    ctx.state.signals.freezeAuthorityActive = m.freezeAuthority !== null;
+    // Unknown stays undefined (data gap) so the policy engine can BLOCK instead of assuming "revoked".
+    if (m.mintAuthority !== undefined) ctx.state.signals.mintAuthorityActive = m.mintAuthority !== null;
+    else ctx.state.errors.push("solana_authorities: mint authority field missing in RPC response (unknown, not treated as revoked)");
+    if (m.freezeAuthority !== undefined) ctx.state.signals.freezeAuthorityActive = m.freezeAuthority !== null;
+    else ctx.state.errors.push("solana_authorities: freeze authority field missing in RPC response (unknown, not treated as revoked)");
     const yes = (v: string | null | undefined) => (v === "yes" ? true : v === "no" ? false : undefined);
     const mm = yes(cgMint), fm = yes(cgFreeze);
-    if ((mm !== undefined && mm !== (m.mintAuthority !== null)) || (fm !== undefined && fm !== (m.freezeAuthority !== null))) {
+    if ((mm !== undefined && m.mintAuthority !== undefined && mm !== (m.mintAuthority !== null)) || (fm !== undefined && m.freezeAuthority !== undefined && fm !== (m.freezeAuthority !== null))) {
       ctx.state.signals.authorityMismatch = true;
     }
   } catch (e) {

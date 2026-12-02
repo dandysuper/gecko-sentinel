@@ -4,9 +4,10 @@ import { CoinGeckoApi } from "../src/coingecko/endpoints.js";
 import { SolanaClient } from "../src/solana/client.js";
 import { analyzeToken } from "../src/agent/analyze.js";
 import type { LlmProvider } from "../src/llm/client.js";
+import { DEFAULT_POLICY } from "../src/policy/policy.js";
 import { MINT, mockFetch, stubRpc } from "./fixtures/data.js";
 
-function deps(rpc = { mintAuthority: null as string | null, freezeAuthority: null as string | null }, calls: { url: string; headers: Record<string, string> }[] = []) {
+function deps(rpc = { mintAuthority: null as string | null | undefined, freezeAuthority: null as string | null | undefined }, calls: { url: string; headers: Record<string, string> }[] = []) {
   const cg = new CoinGeckoApi(new CoinGeckoClient({ apiKey: "TESTKEY", fetch: mockFetch({}, calls), minIntervalMs: 0, sleep: async () => {} }));
   return { cg, sol: new SolanaClient("http://stub", stubRpc(rpc)), now: () => new Date("2026-12-02T00:00:00Z") };
 }
@@ -136,5 +137,27 @@ describe("top-10 share fallback (fixtures)", () => {
     const r = await analyzeToken({ ...deps(), cg }, MINT);
     expect(r.memo).toMatch(/Top-10 holders share \| 61\.50%.*distribution_percentage\.top_10/);
     expect(r.policy.verdict).toBe("BLOCK");
+  });
+});
+
+describe("unknown authorities (fixtures)", () => {
+  it("missing mint authority field => data gap => BLOCK, not 'revoked'", async () => {
+    const r = await analyzeToken(deps({ mintAuthority: undefined, freezeAuthority: null }), MINT);
+    expect(r.policy.verdict).toBe("BLOCK");
+    const rule = r.policy.rules.find((x) => x.rule === "mint_authority")!;
+    expect(rule.status).toBe("missing");
+    expect(rule.factIds.length).toBe(1);
+    expect(r.memo).toMatch(/Mint authority \(Solana RPC\) \| unknown/);
+    expect(r.memo).not.toMatch(/Mint authority \(Solana RPC\) \| revoked/);
+    expect(r.memo).toContain("mint authority field missing in RPC response");
+    expect(r.policy.rules.find((x) => x.rule === "freeze_authority")?.status).toBe("pass");
+  });
+
+  it("missing freeze authority field => BLOCK by default, WARN if the user opts in", async () => {
+    const d = deps({ mintAuthority: null, freezeAuthority: undefined });
+    expect((await analyzeToken(d, MINT)).policy.verdict).toBe("BLOCK");
+    const w = await analyzeToken({ ...d, policy: { ...DEFAULT_POLICY, onMissing: "warn" } }, MINT);
+    expect(w.policy.rules.find((x) => x.rule === "freeze_authority")?.status).toBe("missing");
+    expect(w.policy.verdict).toBe("WARN");
   });
 });

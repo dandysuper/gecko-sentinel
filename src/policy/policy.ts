@@ -107,19 +107,19 @@ export function evaluatePolicy(
   const th = recordPolicy(ledger, policy, inputs.now);
   const t = (...keys: (keyof Policy)[]) => keys.map((k) => th[k]).filter((x): x is string => Boolean(x));
   const rules: RuleResult[] = [];
-  const missing = (rule: string, what: string) =>
-    rules.push({ rule, status: "missing", text: `${what} is unavailable, so this rule could not be checked.`, factIds: [] });
+  const missing = (rule: string, what: string, factIds: string[] = []) =>
+    rules.push({ rule, status: "missing", text: `${what} is unavailable or unknown, so this rule could not be checked.`, factIds });
 
   if (policy.requireMintRevoked) {
     const ids = idsOf(ledger, "Mint authority (Solana RPC)");
-    if (s.mintAuthorityActive === undefined) missing("mint_authority", "Mint authority");
+    if (s.mintAuthorityActive === undefined) missing("mint_authority", "Mint authority", ids);
     else if (s.mintAuthorityActive) rules.push({ rule: "mint_authority", status: "block", text: "Mint authority is active: the deployer can still print supply.", factIds: ids });
     else rules.push({ rule: "mint_authority", status: "pass", text: "Mint authority is revoked.", factIds: ids });
   }
 
   if (policy.requireFreezeRevoked) {
     const ids = idsOf(ledger, "Freeze authority (Solana RPC)");
-    if (s.freezeAuthorityActive === undefined) missing("freeze_authority", "Freeze authority");
+    if (s.freezeAuthorityActive === undefined) missing("freeze_authority", "Freeze authority", ids);
     else if (s.freezeAuthorityActive) rules.push({ rule: "freeze_authority", status: "block", text: "Freeze authority is active: your token account could be frozen.", factIds: ids });
     else rules.push({ rule: "freeze_authority", status: "pass", text: "Freeze authority is revoked.", factIds: ids });
   }

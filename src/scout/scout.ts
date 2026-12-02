@@ -62,14 +62,15 @@ export async function runScout(deps: { cg: CoinGeckoApi; sol: SolanaClient }, op
       try {
         const m = await deps.sol.getMintAuthorities(base);
         const rs = ledger.addSource(m.source);
-        const mintOn = m.data.mintAuthority !== null;
-        const freezeOn = m.data.freezeAuthority !== null;
+        const st = (v: string | null | undefined) => (v === undefined ? "unknown" : v === null ? "revoked" : "active");
+        const mintSt = st(m.data.mintAuthority), freezeSt = st(m.data.freezeAuthority);
         ids.push(
-          ledger.addFact(rs.id, `${a.name} mint authority`, mintOn ? "active" : "revoked", mintOn ? "mint ACTIVE" : "mint revoked", "value.data.parsed.info.mintAuthority"),
-          ledger.addFact(rs.id, `${a.name} freeze authority`, freezeOn ? "active" : "revoked", freezeOn ? "freeze ACTIVE" : "freeze revoked", "value.data.parsed.info.freezeAuthority"),
+          ledger.addFact(rs.id, `${a.name} mint authority`, mintSt, `mint ${mintSt === "active" ? "ACTIVE" : mintSt}`, "value.data.parsed.info.mintAuthority"),
+          ledger.addFact(rs.id, `${a.name} freeze authority`, freezeSt, `freeze ${freezeSt === "active" ? "ACTIVE" : freezeSt}`, "value.data.parsed.info.freezeAuthority"),
         );
-        auth = `${mintOn ? "mint ACTIVE" : "mint revoked"}, ${freezeOn ? "freeze ACTIVE" : "freeze revoked"}`;
-        risk = mintOn ? "HIGH" : freezeOn ? "MEDIUM" : "LOW";
+        auth = `mint ${mintSt === "active" ? "ACTIVE" : mintSt}, freeze ${freezeSt === "active" ? "ACTIVE" : freezeSt}`;
+        // Unknown is never "LOW": treat it as at least MEDIUM, and an active mint as HIGH.
+        risk = mintSt === "active" ? "HIGH" : freezeSt === "active" || mintSt === "unknown" || freezeSt === "unknown" ? "MEDIUM" : "LOW";
       } catch (e) {
         errors.push(`RPC check failed for ${shortAddr(base)}: ${e instanceof Error ? e.message : String(e)}`);
       }

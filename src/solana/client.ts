@@ -6,9 +6,12 @@ export interface MintAuthorities {
   isInitialized: boolean;
   decimals: number;
   supply: string; // raw base units
-  /** null means the authority is revoked (good: supply can't be inflated / accounts can't be frozen). */
-  mintAuthority: string | null;
-  freezeAuthority: string | null;
+  /**
+   * string = active authority; null = explicitly revoked (RPC returned `null`);
+   * undefined = the field was absent/malformed in the RPC response, i.e. UNKNOWN (never treat as revoked).
+   */
+  mintAuthority: string | null | undefined;
+  freezeAuthority: string | null | undefined;
   program: string;
 }
 
@@ -42,8 +45,8 @@ export class SolanaClient {
         isInitialized: Boolean(i.isInitialized),
         decimals: Number(i.decimals),
         supply: String(i.supply),
-        mintAuthority: (i.mintAuthority as string | null | undefined) ?? null,
-        freezeAuthority: (i.freezeAuthority as string | null | undefined) ?? null,
+        mintAuthority: authority(i, "mintAuthority"),
+        freezeAuthority: authority(i, "freezeAuthority"),
         program: value.owner.toBase58(),
       },
       source: {
@@ -55,6 +58,13 @@ export class SolanaClient {
       },
     };
   }
+}
+
+/** Only an explicit `null` means revoked; a missing or non-string field is unknown. */
+function authority(info: Record<string, unknown>, key: string): string | null | undefined {
+  const v = info[key];
+  if (v === null) return null;
+  return typeof v === "string" && v.length > 0 ? v : undefined;
 }
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;

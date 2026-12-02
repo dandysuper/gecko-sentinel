@@ -17,6 +17,13 @@ describe("SolanaClient", () => {
     expect((await c.getMintAuthorities(MINT)).data.mintAuthority).toMatch(/^Auth/);
   });
 
+  it("treats a missing authority field as UNKNOWN (undefined), never as revoked", async () => {
+    const c = new SolanaClient("http://stub", stubRpc({ mintAuthority: undefined, freezeAuthority: null }));
+    const r = await c.getMintAuthorities(MINT);
+    expect(r.data.mintAuthority).toBeUndefined();
+    expect(r.data.freezeAuthority).toBeNull();
+  });
+
   it("validates addresses", () => {
     expect(isSolanaAddress(MINT)).toBe(true);
     expect(isSolanaAddress("WOJAK")).toBe(false);

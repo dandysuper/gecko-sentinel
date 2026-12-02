@@ -58,13 +58,17 @@ export function mockFetch(overrides: Record<string, unknown> = {}, calls: { url:
 }
 
 /** Stub of the RPC surface used by SolanaClient. */
-export function stubRpc(opts: { mintAuthority: string | null; freezeAuthority: string | null }) {
+/** `undefined` omits the field from the stubbed RPC response (simulates a malformed/missing authority). */
+export function stubRpc(opts: { mintAuthority: string | null | undefined; freezeAuthority: string | null | undefined }) {
+  const info: Record<string, unknown> = { isInitialized: true, decimals: 6, supply: "999846202569505" };
+  if (opts.mintAuthority !== undefined) info.mintAuthority = opts.mintAuthority;
+  if (opts.freezeAuthority !== undefined) info.freezeAuthority = opts.freezeAuthority;
   return {
     async getParsedAccountInfo() {
       return {
         value: {
           owner: { toBase58: () => "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
-          data: { parsed: { type: "mint", info: { isInitialized: true, decimals: 6, supply: "999846202569505", mintAuthority: opts.mintAuthority, freezeAuthority: opts.freezeAuthority } } },
+          data: { parsed: { type: "mint", info } },
         },
       };
     },
