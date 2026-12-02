@@ -18,6 +18,8 @@ export interface MintAuthorities {
 /** Minimal RPC surface so tests can inject a stub. */
 export interface MintRpc {
   getParsedAccountInfo(pk: PublicKey): Promise<{ value: { owner: PublicKey; data: unknown } | null }>;
+  /** Optional: batch owner lookup used to recognise pool/vault accounts among holders. */
+  getMultipleAccountsInfo?(pks: PublicKey[]): Promise<({ owner: PublicKey } | null)[]>;
 }
 
 export class SolanaClient {
@@ -27,6 +29,27 @@ export class SolanaClient {
     rpc?: MintRpc,
   ) {
     this.rpc = rpc ?? (new Connection(rpcUrl, "confirmed") as unknown as MintRpc);
+  }
+
+  /** Owning program of each address (null = account does not exist, e.g. a PDA authority). */
+  async getAccountOwners(addresses: string[]): Promise<Sourced<Record<string, string | null>>> {
+    if (!this.rpc.getMultipleAccountsInfo) throw new Error("RPC does not support getMultipleAccounts");
+    const out: Record<string, string | null> = {};
+    for (let i = 0; i < addresses.length; i += 100) {
+      const chunk = addresses.slice(i, i + 100);
+      const infos = await this.rpc.getMultipleAccountsInfo(chunk.map((a) => new PublicKey(a)));
+      chunk.forEach((a, j) => (out[a] = infos[j]?.owner.toBase58() ?? null));
+    }
+    return {
+      data: out,
+      source: {
+        kind: "solana-rpc",
+        label: "Solana RPC getMultipleAccounts (owner programs of top holders)",
+        endpoint: "getMultipleAccounts",
+        url: `solana-rpc:getMultipleAccounts/${addresses.length}-top-holders`,
+        fetchedAt: new Date().toISOString(),
+      },
+    };
   }
 
   /** Read mint/freeze authority straight from the chain (SPL Token / Token-2022 mint account). */

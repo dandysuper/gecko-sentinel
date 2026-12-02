@@ -81,11 +81,15 @@ export function mockFetch(overrides: Record<string, unknown> = {}, calls: { url:
 
 /** Stub of the RPC surface used by SolanaClient. */
 /** `undefined` omits the field from the stubbed RPC response (simulates a malformed/missing authority). */
-export function stubRpc(opts: { mintAuthority: string | null | undefined; freezeAuthority: string | null | undefined }) {
+export function stubRpc(opts: { mintAuthority: string | null | undefined; freezeAuthority: string | null | undefined; owners?: Record<string, string | null> }) {
   const info: Record<string, unknown> = { isInitialized: true, decimals: 6, supply: "999846202569505" };
   if (opts.mintAuthority !== undefined) info.mintAuthority = opts.mintAuthority;
   if (opts.freezeAuthority !== undefined) info.freezeAuthority = opts.freezeAuthority;
   return {
+    /** TEST FIXTURE: every holder wallet is a plain System-owned wallet unless a test overrides `owners`. */
+    async getMultipleAccountsInfo(pks: { toBase58(): string }[]) {
+      return pks.map((p) => ((opts as { owners?: Record<string, string | null> }).owners?.[p.toBase58()] === undefined ? { owner: { toBase58: () => "11111111111111111111111111111111" } } : (opts as { owners?: Record<string, string | null> }).owners![p.toBase58()] === null ? null : { owner: { toBase58: () => (opts as { owners: Record<string, string> }).owners[p.toBase58()]! } }));
+    },
     async getParsedAccountInfo() {
       return {
         value: {

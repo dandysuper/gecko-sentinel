@@ -3,6 +3,7 @@ import { SolanaClient, isSolanaAddress } from "../solana/client.js";
 import { Ledger } from "../ledger.js";
 import { ageHours, num, pct, shortAddr, usd } from "../format.js";
 import type { Fact, Sourced } from "../types.js";
+import { classifyHolders } from "./holders.js";
 import { JupiterClient, SOL_DECIMALS, WSOL_MINT } from "../jupiter/client.js";
 
 export interface Signals {
@@ -44,7 +45,7 @@ export interface ToolContext {
   cg: CoinGeckoApi;
   sol: SolanaClient;
   ledger: Ledger;
-  state: { mint?: string; coinId?: string | null; symbol?: string; name?: string; categories?: string[]; signals: Signals; errors: string[]; rawQuote?: import("../jupiter/client.js").JupiterQuote };
+  state: { mint?: string; coinId?: string | null; symbol?: string; name?: string; categories?: string[]; signals: Signals; errors: string[]; poolAddresses?: Set<string>; rawQuote?: import("../jupiter/client.js").JupiterQuote };
 }
 
 export function newContext(cg: CoinGeckoApi, sol: SolanaClient): ToolContext {
@@ -139,6 +140,7 @@ export async function poolsTool(ctx: ToolContext, mint: string): Promise<ToolRes
     const facts: Fact[] = [];
     const rec = recorder(ctx, p, facts);
     const pools = p.data.data;
+    ctx.state.poolAddresses = new Set(pools.map((x) => x.attributes.address).filter(Boolean));
     rec("Indexed pools", pools.length, String(pools.length), "data.length");
     const total = pools.reduce((s, x) => s + (num(x.attributes.reserve_in_usd) ?? 0), 0);
     rec("Liquidity across listed pools", total, usd(total), "sum(data[].attributes.reserve_in_usd)");
@@ -168,16 +170,38 @@ export async function holdersTool(ctx: ToolContext, mint: string): Promise<ToolR
   const facts: Fact[] = [];
   const errs: string[] = [];
   try {
-    const h = await ctx.cg.onchainTopHolders(mint, 10);
+    const h = await ctx.cg.onchainTopHolders(mint, 25);
     const rec = recorder(ctx, h, facts);
-    const list = h.data.data.attributes.holders ?? [];
+    const list = (h.data.data.attributes.holders ?? []).map((x) => ({ rank: x.rank, address: x.address, label: x.label, percentage: num(x.percentage) ?? 0 }));
     if (list.length) {
-      const top1 = num(list[0]?.percentage) ?? 0;
-      const top10 = list.slice(0, 10).reduce((s, x) => s + (num(x.percentage) ?? 0), 0);
+      // Which of the largest wallets are really liquidity pools / exchanges / burn, not whales?
+      let owners: Record<string, string | null> | undefined;
+      let ownerRec: Recorder | undefined;
+      try {
+        const o = await ctx.sol.getAccountOwners(list.map((x) => x.address));
+        owners = o.data;
+        ownerRec = recorder(ctx, o, facts);
+      } catch (e) {
+        ctx.state.errors.push(`holder owner-program check unavailable (${e instanceof Error ? e.message : String(e)}); pools detected from labels and CoinGecko pool list only`);
+      }
+      const { kept, excluded } = classifyHolders({ holders: list, poolAddresses: ctx.state.poolAddresses, owners });
+      const rawTop10 = list.slice(0, 10).reduce((s, x) => s + x.percentage, 0);
+      const top10 = kept.slice(0, 10).reduce((s, x) => s + x.percentage, 0);
+      const top1 = kept[0]?.percentage ?? 0;
       ctx.state.signals.topHolderPct = top1;
       ctx.state.signals.top10HolderPct = top10;
-      rec("Largest holder share", top1, pct(top1), "data.attributes.holders[0].percentage");
-      rec("Top-10 holders share", Number(top10.toFixed(4)), pct(top10), "sum(data.attributes.holders[0..9].percentage)");
+      rec("Largest holder share", top1, pct(top1), "first holder not excluded as pool/exchange/burn");
+      rec("Top-10 holders share", Number(top10.toFixed(4)), pct(top10), "sum(first 10 of data.attributes.holders[] after excluding pools/exchanges/burn)");
+      if (excluded.length) {
+        const exclTotal = excluded.filter((x) => list.indexOf(x) < 25).reduce((s, x) => s + x.percentage, 0);
+        rec("Top-10 holders share (raw, before exclusions)", Number(rawTop10.toFixed(4)), pct(rawTop10), "sum(data.attributes.holders[0..9].percentage)");
+        rec("Wallets excluded from holder concentration", excluded.length, `${excluded.length} wallet(s), ${pct(exclTotal)} of supply`, "classifyHolders(top 25 holders)");
+        for (const x of excluded.slice(0, 8)) {
+          const viaRpc = x.reason.startsWith("owned by");
+          const r = viaRpc && ownerRec ? ownerRec : rec;
+          r(`Excluded holder #${x.rank} ${shortAddr(x.address)}`, x.address, `${pct(x.percentage)}: ${x.reason}`, viaRpc ? `owner(${x.address})` : `data.attributes.holders[${x.rank - 1}]`);
+        }
+      }
     }
   } catch (e) {
     errs.push(fail(ctx, "top_holders", e).message ?? "");
