@@ -3,6 +3,8 @@ import { SolanaClient } from "../solana/client.js";
 import { gatherEvidence, newContext } from "./tools.js";
 import { computeFlags, type Flag } from "./flags.js";
 import { runAgent, summarizeLedger } from "./agent.js";
+import { swapQuoteTool } from "./tools.js";
+import type { JupiterClient } from "../jupiter/client.js";
 import { renderMemo } from "../render/memo.js";
 import type { LlmProvider } from "../llm/client.js";
 import { DEFAULT_POLICY, evaluatePolicy, type Policy, type PolicyReport } from "../policy/policy.js";
@@ -22,7 +24,7 @@ export interface AnalyzeResult {
  * The LLM only writes the narrative on top, and uncited numeric sentences are dropped.
  */
 export async function analyzeToken(
-  deps: { cg: CoinGeckoApi; sol: SolanaClient; llm?: LlmProvider | null; agentMode?: boolean; now?: () => Date; policy?: Policy },
+  deps: { cg: CoinGeckoApi; sol: SolanaClient; llm?: LlmProvider | null; agentMode?: boolean; now?: () => Date; policy?: Policy; jupiter?: JupiterClient; amountSol?: number; slippageBps?: number },
   query: string,
 ): Promise<AnalyzeResult> {
   const ctx = newContext(deps.cg, deps.sol);
@@ -35,9 +37,16 @@ export async function analyzeToken(
     await gatherEvidence(ctx, query);
   }
   const mint = ctx.state.mint as string;
+  if (deps.jupiter && deps.amountSol !== undefined) {
+    await swapQuoteTool(ctx, deps.jupiter, mint, { amountSol: deps.amountSol, slippageBps: deps.slippageBps });
+  }
   const flags = computeFlags(ctx.state.signals, ctx.ledger);
   const now = deps.now?.() ?? new Date();
-  const policy = evaluatePolicy(ctx.state.signals, ctx.ledger, deps.policy ?? DEFAULT_POLICY, { now });
+  const policy = evaluatePolicy(ctx.state.signals, ctx.ledger, deps.policy ?? DEFAULT_POLICY, {
+    now,
+    quote: ctx.state.signals.quote,
+    quoteRequested: ctx.state.signals.quoteRequested,
+  });
   let narrative: string | undefined = agentNarrative?.narrative || undefined;
   let dropped: string[] = agentNarrative?.dropped ?? [];
   if (deps.llm && !agentNarrative) {

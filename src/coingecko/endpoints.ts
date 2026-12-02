@@ -180,6 +180,15 @@ export class CoinGeckoApi {
     );
   }
 
+  /** Onchain simple price: USD price per token address (comma-separated list). */
+  onchainSimplePrice(addresses: string[]): Promise<Sourced<{ data: { attributes: { token_prices: Record<string, string | null> } } }>> {
+    return this.client.get(
+      `/onchain/simple/networks/${SOLANA}/token_price/${addresses.join(",")}`,
+      {},
+      "/onchain/simple/networks/{network}/token_price/{addresses}",
+    );
+  }
+
   onchainNewPools(): Promise<Sourced<OnchainPools>> {
     return this.client.get(
       `/onchain/networks/${SOLANA}/new_pools`,

@@ -64,8 +64,10 @@ export interface PolicyReport {
 
 /** Extra inputs that are not ledger signals (e.g. a swap quote, recorded in the ledger by the caller). */
 export interface PolicyInputs {
-  /** Executable swap price in USD per token, and the ledger fact id it was recorded as. */
-  quote?: { priceUsd: number; factId: string };
+  /** Executable swap price in USD per token, and the ledger fact ids it rests on (price + SOL reference). */
+  quote?: { priceUsd: number; factIds: string[] };
+  /** A swap amount was requested: a missing quote is then a data gap, not "pending". */
+  quoteRequested?: boolean;
   now?: Date;
 }
 
@@ -159,14 +161,17 @@ export function evaluatePolicy(
 
   {
     const cgIds = idsOf(ledger, "Price (USD)");
-    if (!inputs.quote)
+    if (!inputs.quote && inputs.quoteRequested) missing("price_deviation", "The swap quote", t("maxPriceDeviationPct"));
+    else if (!inputs.quote)
       rules.push({ rule: "price_deviation", status: "pending", text: "No swap quote yet: checked when you choose an amount, before any transaction is built.", factIds: t("maxPriceDeviationPct") });
     else if (s.priceUsd === undefined || s.priceUsd <= 0) missing("price_deviation", "The CoinGecko price");
     else {
       const dev = priceDeviationPct(inputs.quote.priceUsd, s.priceUsd);
-      const ids = [...cgIds, inputs.quote.factId, ...t("maxPriceDeviationPct")];
-      if (dev > policy.maxPriceDeviationPct) rules.push({ rule: "price_deviation", status: "block", text: `Swap quote deviates from the CoinGecko price by more than your ${policy.maxPriceDeviationPct}% tolerance.`, factIds: ids });
-      else rules.push({ rule: "price_deviation", status: "pass", text: `Swap quote is within your ${policy.maxPriceDeviationPct}% tolerance of the CoinGecko price.`, factIds: ids });
+      const psrc = ledger.addSource({ kind: "policy", label: "Your ApeGuard policy", endpoint: "policy", url: "policy://apeguard", fetchedAt: (inputs.now ?? new Date()).toISOString() });
+      const devFact = ledger.addFact(psrc.id, "Quote deviation from CoinGecko price", Number(dev.toFixed(4)), `${dev.toFixed(2)}%`, `abs(${inputs.quote.factIds[0]} - ${cgIds[0] ?? "price"}) / ${cgIds[0] ?? "price"}`);
+      const ids = [devFact.id, ...cgIds, ...inputs.quote.factIds, ...t("maxPriceDeviationPct")];
+      if (dev > policy.maxPriceDeviationPct) rules.push({ rule: "price_deviation", status: "block", text: `Swap quote deviates ${devFact.display} from the CoinGecko price, beyond your ${policy.maxPriceDeviationPct}% tolerance.`, factIds: ids });
+      else rules.push({ rule: "price_deviation", status: "pass", text: `Swap quote is within your ${policy.maxPriceDeviationPct}% tolerance of the CoinGecko price (${devFact.display}).`, factIds: ids });
     }
   }
 

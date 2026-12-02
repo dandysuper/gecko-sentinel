@@ -31,7 +31,7 @@ describe("policy engine", () => {
 
   it("every decided rule cites both the observation and the user's threshold", () => {
     const { ledger, quoteId } = ledgerWith();
-    const r = evaluatePolicy(clean, ledger, DEFAULT_POLICY, { quote: { priceUsd: 1.01, factId: quoteId } });
+    const r = evaluatePolicy(clean, ledger, DEFAULT_POLICY, { quote: { priceUsd: 1.01, factIds: [quoteId] } });
     for (const rule of r.rules) {
       expect(rule.factIds.length).toBeGreaterThan(0);
       for (const id of rule.factIds) expect(ledger.fact(id)).toBeDefined();
@@ -76,8 +76,8 @@ describe("policy engine", () => {
   it("checks quote deviation against the CoinGecko price", () => {
     const { ledger, quoteId } = ledgerWith();
     expect(priceDeviationPct(1.05, 1)).toBeCloseTo(5);
-    expect(evaluatePolicy(clean, ledger, DEFAULT_POLICY, { quote: { priceUsd: 1.02, factId: quoteId } }).verdict).toBe("PASS");
-    const r = evaluatePolicy(clean, ledgerWith().ledger, DEFAULT_POLICY, { quote: { priceUsd: 1.05, factId: quoteId } });
+    expect(evaluatePolicy(clean, ledger, DEFAULT_POLICY, { quote: { priceUsd: 1.02, factIds: [quoteId] } }).verdict).toBe("PASS");
+    const r = evaluatePolicy(clean, ledgerWith().ledger, DEFAULT_POLICY, { quote: { priceUsd: 1.05, factIds: [quoteId] } });
     expect(r.verdict).toBe("BLOCK");
     expect(r.rules.find((x) => x.rule === "price_deviation")?.status).toBe("block");
   });

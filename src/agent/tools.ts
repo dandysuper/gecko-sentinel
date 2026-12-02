@@ -3,6 +3,7 @@ import { SolanaClient, isSolanaAddress } from "../solana/client.js";
 import { Ledger } from "../ledger.js";
 import { ageHours, num, pct, shortAddr, usd } from "../format.js";
 import type { Fact, Sourced } from "../types.js";
+import { JupiterClient, SOL_DECIMALS, WSOL_MINT } from "../jupiter/client.js";
 
 export interface Signals {
   mintAuthorityActive?: boolean;
@@ -21,6 +22,12 @@ export interface Signals {
   gtScore?: number;
   /** CoinGecko onchain token price in USD. */
   priceUsd?: number;
+  /** SPL mint decimals from Solana RPC. */
+  decimals?: number;
+  /** Implied executable swap price (USD per token) from a Jupiter quote, plus the facts it derives from. */
+  quote?: { priceUsd: number; factIds: string[] };
+  /** A quote was requested (amount given) - if it did not produce a price the rule is "missing", not "pending". */
+  quoteRequested?: boolean;
 }
 
 export interface ToolContext {
@@ -210,6 +217,8 @@ export async function securityTool(ctx: ToolContext, mint: string): Promise<Tool
     rec("Mint authority (Solana RPC)", m.mintAuthority === undefined ? "unknown" : (m.mintAuthority ?? "revoked"), show(m.mintAuthority), "value.data.parsed.info.mintAuthority");
     rec("Freeze authority (Solana RPC)", m.freezeAuthority === undefined ? "unknown" : (m.freezeAuthority ?? "revoked"), show(m.freezeAuthority), "value.data.parsed.info.freezeAuthority");
     rec("Token program", m.program, shortAddr(m.program), "value.owner");
+    rec("Token decimals (Solana RPC)", m.decimals, String(m.decimals), "value.data.parsed.info.decimals");
+    ctx.state.signals.decimals = m.decimals;
     // Unknown stays undefined (data gap) so the policy engine can BLOCK instead of assuming "revoked".
     if (m.mintAuthority !== undefined) ctx.state.signals.mintAuthorityActive = m.mintAuthority !== null;
     else ctx.state.errors.push("solana_authorities: mint authority field missing in RPC response (unknown, not treated as revoked)");
@@ -318,4 +327,53 @@ export async function gatherEvidence(ctx: ToolContext, query: string): Promise<v
   await securityTool(ctx, mint);
   await priceHistoryTool(ctx, undefined, 30);
   await comparablesTool(ctx, undefined);
+}
+
+/**
+ * Read-only swap quote (SOL -> mint) via Jupiter, compared with CoinGecko's onchain price.
+ * Implied price = (SOL spent x CoinGecko SOL/USD) / tokens received, so Jupiter's own USD estimate is
+ * never used; the figures on both sides come from independent sources and are cited. Nothing is signed.
+ */
+export async function swapQuoteTool(
+  ctx: ToolContext,
+  jup: JupiterClient,
+  mint: string,
+  opts: { amountSol: number; slippageBps?: number },
+): Promise<ToolResult> {
+  ctx.state.signals.quoteRequested = true;
+  try {
+    const decimals = ctx.state.signals.decimals;
+    if (decimals === undefined) throw new Error("token decimals unknown (Solana RPC), cannot normalise the quote");
+    if (!(opts.amountSol > 0)) throw new Error("amount must be > 0");
+    const lamports = BigInt(Math.round(opts.amountSol * 10 ** SOL_DECIMALS));
+    const facts: Fact[] = [];
+    const sp = await ctx.cg.onchainSimplePrice([WSOL_MINT]);
+    const solUsd = num(sp.data.data.attributes.token_prices[WSOL_MINT]);
+    if (solUsd === null || solUsd <= 0) throw new Error("CoinGecko SOL/USD price unavailable");
+    const recSol = recorder(ctx, sp, facts);
+    const solFact = recSol("SOL price (USD, CoinGecko onchain)", solUsd, usd(solUsd), `data.attributes.token_prices.${WSOL_MINT}`);
+
+    const q = await jup.quote(WSOL_MINT, mint, lamports, opts.slippageBps ?? 50);
+    const rec = recorder(ctx, q, facts);
+    const inSol = Number(q.data.inAmount) / 10 ** SOL_DECIMALS;
+    const outTokens = Number(q.data.outAmount) / 10 ** decimals;
+    if (!(outTokens > 0)) throw new Error("Jupiter returned zero output");
+    const implied = (inSol * solUsd) / outTokens;
+    const inFact = rec("Swap quote input (SOL)", inSol, `${inSol} SOL`, "inAmount");
+    const outFact = rec("Swap quote output (tokens)", outTokens, outTokens.toLocaleString("en-US", { maximumFractionDigits: 4 }), "outAmount");
+    const impact = num(q.data.priceImpactPct);
+    if (impact !== null) rec("Swap quote price impact", impact, `${(impact * 100).toFixed(3)}%`, "priceImpactPct");
+    rec("Swap route", q.data.routePlan.map((r) => r.swapInfo.label ?? "?").join(" > "), q.data.routePlan.map((r) => r.swapInfo.label ?? "?").join(" > "), "routePlan[].swapInfo.label");
+    // Derived fact: cite its inputs in the path so the derivation is auditable.
+    const impliedFact = rec(
+      "Swap quote implied price (USD)",
+      implied,
+      usd(implied),
+      `(${inFact.id} x ${solFact.id}) / ${outFact.id}`,
+    );
+    ctx.state.signals.quote = { priceUsd: implied, factIds: [impliedFact.id, solFact.id] };
+    return done(facts);
+  } catch (e) {
+    return fail(ctx, "swap_quote", e);
+  }
 }
