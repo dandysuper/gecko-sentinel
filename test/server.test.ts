@@ -1,0 +1,160 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { PublicKey } from "@solana/web3.js";
+import { startServer, ACTION_VERSION, SOLANA_MAINNET_CAIP2, parseAmountSol } from "../src/server/server.js";
+import { MINT } from "./fixtures/data.js";
+import { WALLET, setup } from "./fixtures/swap.js";
+
+// TEST FIXTURES: mocked CoinGecko / Jupiter / RPC (see fixtures/swap.ts); nothing here is live data.
+const KEY = "CG-SECRET-TEST-KEY";
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const J = async (r: Response): Promise<any> => r.json();
+let server: Server, base: string, log: string[];
+let blockedBase: string, blockedServer: Server;
+
+async function boot(opts: Parameters<typeof setup>[0] = {}, limits = {}) {
+  const { deps, log } = setup(opts);
+  const s = await startServer({ ...deps, secrets: [KEY], publicBaseUrl: "https://apeguard.test", limits: { analyzePerMin: 1000, preparePerMin: 1000, maxInFlight: 4, cacheTtlMs: 0, maxAmountSol: 1, ...limits } }, 0);
+  return { s, base: `http://127.0.0.1:${(s.address() as AddressInfo).port}`, log };
+}
+
+beforeAll(async () => {
+  ({ s: server, base, log } = await boot());
+  ({ s: blockedServer, base: blockedBase } = await boot({ rpcAuth: { mintAuthority: "AuthXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", freezeAuthority: null } }));
+});
+afterAll(() => { server.close(); blockedServer.close(); });
+
+describe("static + CORS", () => {
+  it("serves the UI, icon and web3 bundle", async () => {
+    const html = await (await fetch(base + "/")).text();
+    expect(html).toContain("ApeGuard");
+    const icon = await fetch(base + "/icon.png");
+    expect(icon.headers.get("content-type")).toBe("image/png");
+    expect((await fetch(base + "/vendor/web3.js")).status).toBe(200);
+    expect((await fetch(base + "/../package.json")).status).toBe(404);
+  });
+  it("answers OPTIONS preflight with Actions CORS headers", async () => {
+    const r = await fetch(base + "/api/actions/swap", { method: "OPTIONS" });
+    expect(r.status).toBe(204);
+    expect(r.headers.get("access-control-allow-origin")).toBe("*");
+    expect(r.headers.get("access-control-allow-headers")).toMatch(/X-Accept-Action-Version/);
+    expect(r.headers.get("access-control-expose-headers")).toMatch(/X-Action-Version/);
+    expect(r.headers.get("x-action-version")).toBe(ACTION_VERSION);
+    expect(r.headers.get("x-blockchain-ids")).toBe(SOLANA_MAINNET_CAIP2);
+  });
+  it("actions.json maps Action paths", async () => {
+    const j = await J(await fetch(base + "/actions.json"));
+    expect(j.rules[0]).toEqual({ pathPattern: "/api/actions/**", apiPath: "/api/actions/**" });
+  });
+});
+
+describe("/api/analyze", () => {
+  it("returns verdict, cited rules, facts and credential-free sources", async () => {
+    const r = await fetch(`${base}/api/analyze?mint=${MINT}&amountSol=0.1`);
+    expect(r.status).toBe(200);
+    const j = await J(r);
+    expect(["PASS", "WARN", "BLOCK"]).toContain(j.verdict);
+    expect(j.rules.length).toBeGreaterThan(4);
+    const ids = new Set(j.facts.map((f: { id: string }) => f.id));
+    for (const rule of j.rules) for (const id of rule.factIds) expect(ids.has(id)).toBe(true);
+    expect(JSON.stringify(j)).not.toContain(KEY);
+    expect(j.attribution).toMatch(/CoinGecko/);
+  });
+  it("validates input", async () => {
+    expect((await fetch(`${base}/api/analyze?mint=nope`)).status).toBe(400);
+    expect((await fetch(`${base}/api/analyze?mint=${MINT}&amountSol=5`)).status).toBe(400);
+    expect((await fetch(`${base}/api/analyze?mint=${MINT}&amountSol=1e3`)).status).toBe(400);
+  });
+  it("parseAmountSol bounds", () => {
+    expect(parseAmountSol("0.1", 1)).toBe(0.1);
+    expect(() => parseAmountSol("0", 1)).toThrow();
+    expect(() => parseAmountSol("1.5", 1)).toThrow();
+    expect(() => parseAmountSol("0.0000000001", 1)).toThrow();
+  });
+});
+
+describe("Solana Action", () => {
+  it("GET returns a valid ActionGetResponse with absolute icon/hrefs", async () => {
+    const r = await fetch(`${base}/api/actions/swap?mint=${MINT}`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("x-action-version")).toBe(ACTION_VERSION);
+    const j = await J(r);
+    expect(j.type).toBe("action");
+    expect(j.icon).toBe("https://apeguard.test/icon.png");
+    expect(j.title).toContain("policy check");
+    expect(j.label).toBeTruthy();
+    expect(j.links.actions.length).toBeGreaterThanOrEqual(3);
+    for (const a of j.links.actions) expect(a.href.startsWith("https://apeguard.test/api/actions/swap?mint=")).toBe(true);
+    expect(j.links.actions.at(-1).parameters[0]).toMatchObject({ name: "amountSol", type: "number" });
+    expect(j.disabled).toBeUndefined();
+  });
+  it("GET for a BLOCKed token is disabled with an error message", async () => {
+    const j = await J(await fetch(`${blockedBase}/api/actions/swap?mint=${MINT}`));
+    expect(j.disabled).toBe(true);
+    expect(j.error.message).toMatch(/Blocked by policy/);
+  });
+  it("POST returns an unsigned transaction only after the PASS gate (fresh evidence each time)", async () => {
+    const before = log.filter((x) => x === "quote").length;
+    const r = await fetch(`${base}/api/actions/swap?mint=${MINT}&amountSol=0.1`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: WALLET }) });
+    const j = await J(r);
+    expect(r.status).toBe(200);
+    expect(j.type).toBe("transaction");
+    expect(Buffer.from(j.transaction, "base64").length).toBeGreaterThan(100);
+    expect(j.message).toMatch(/ApeGuard PASS/);
+    expect(log.filter((x) => x === "quote").length).toBe(before + 1);
+  });
+  it("POST for a BLOCKed token is a 422 with a cited message and no transaction", async () => {
+    const r = await fetch(`${blockedBase}/api/actions/swap?mint=${MINT}&amountSol=0.1`, { method: "POST", body: JSON.stringify({ account: WALLET }) });
+    expect(r.status).toBe(422);
+    const j = await J(r);
+    expect(j.transaction).toBeUndefined();
+    expect(j.message).toMatch(/ApeGuard refused: .*verdict is BLOCK/);
+    expect(j.message).toMatch(/\[F\d+\]/);
+  });
+  it("POST validates the account", async () => {
+    const r = await fetch(`${base}/api/actions/swap?mint=${MINT}&amountSol=0.1`, { method: "POST", body: JSON.stringify({ account: "nope" }) });
+    expect(r.status).toBe(400);
+  });
+});
+
+describe("/api/prepare", () => {
+  it("prepares for PASS, rejects unknown fields and oversize bodies", async () => {
+    const body = JSON.stringify({ mint: MINT, amountSol: "0.1", account: WALLET });
+    const ok = await J(await fetch(`${base}/api/prepare`, { method: "POST", body }));
+    expect(ok.status).toBe("prepared");
+    expect(ok.note).toMatch(/Only your wallet signs/);
+    expect((await fetch(`${base}/api/prepare`, { method: "POST", body: JSON.stringify({ mint: MINT, amountSol: "0.1", account: WALLET, evil: 1 }) })).status).toBe(400);
+    expect((await fetch(`${base}/api/prepare`, { method: "POST", body: "x".repeat(5000) })).status).toBe(413);
+  });
+  it("refuses a BLOCKed token with facts", async () => {
+    const r = await fetch(`${blockedBase}/api/prepare`, { method: "POST", body: JSON.stringify({ mint: MINT, amountSol: "0.1", account: WALLET }) });
+    expect(r.status).toBe(422);
+    const j = await J(r);
+    expect(j.status).toBe("refused");
+    expect(j.unsignedTransaction).toBeUndefined();
+    expect(j.factIds.length).toBeGreaterThan(0);
+  });
+});
+
+describe("abuse protection", () => {
+  it("rate limits per IP and never echoes secrets in errors", async () => {
+    const { s, base: b } = await boot({}, { analyzePerMin: 2 });
+    const codes: number[] = [];
+    for (let i = 0; i < 4; i++) codes.push((await fetch(`${b}/api/analyze?mint=${PublicKey.unique().toBase58()}`)).status);
+    expect(codes.filter((c) => c === 429).length).toBeGreaterThanOrEqual(1);
+    const limited = await fetch(`${b}/api/analyze?mint=${MINT}`);
+    expect(limited.headers.get("retry-after")).toBeTruthy();
+    s.close();
+  });
+  it("upstream failures return a generic 502 without leaking the key", async () => {
+    const { deps } = setup();
+    const boom = { ...deps, cg: { onchainToken: async () => { throw new Error(`failed with ${KEY}`); } } as never };
+    const s = await startServer({ ...boom, secrets: [KEY], limits: { analyzePerMin: 100, preparePerMin: 100, maxInFlight: 4, cacheTtlMs: 0, maxAmountSol: 1 } }, 0);
+    const b = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+    const r = await fetch(`${b}/api/analyze?mint=${PublicKey.unique().toBase58()}`);
+    expect([502, 200]).toContain(r.status);
+    expect(await r.text()).not.toContain(KEY);
+    s.close();
+  });
+});

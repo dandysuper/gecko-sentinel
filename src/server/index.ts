@@ -1,0 +1,36 @@
+#!/usr/bin/env node
+import { loadConfig } from "../config.js";
+import { CoinGeckoClient } from "../coingecko/client.js";
+import { CoinGeckoApi } from "../coingecko/endpoints.js";
+import { SolanaClient } from "../solana/client.js";
+import { OpenAICompatibleProvider } from "../llm/client.js";
+import { JupiterClient } from "../jupiter/client.js";
+import { web3SwapRpc } from "../swap/prepare.js";
+import { DEFAULT_POLICY, parsePolicy } from "../policy/policy.js";
+import { startServer } from "./server.js";
+
+const cfg = loadConfig();
+const cg = new CoinGeckoApi(new CoinGeckoClient({ apiKey: cfg.coingeckoApiKey, baseUrl: cfg.coingeckoBaseUrl, keyType: cfg.coingeckoKeyType }));
+let policy = DEFAULT_POLICY;
+if (process.env.POLICY_FILE) {
+  const { readFileSync } = await import("node:fs");
+  policy = parsePolicy(JSON.parse(readFileSync(process.env.POLICY_FILE, "utf8")));
+}
+const port = Number(process.env.PORT ?? 8787);
+const host = process.env.HOST ?? "127.0.0.1";
+await startServer(
+  {
+    cg,
+    sol: new SolanaClient(cfg.solanaRpcUrl),
+    jupiter: new JupiterClient(),
+    rpc: web3SwapRpc(cfg.solanaRpcUrl),
+    llm: cfg.llm ? new OpenAICompatibleProvider(cfg.llm) : null,
+    policy,
+    publicBaseUrl: process.env.PUBLIC_BASE_URL,
+    trustProxy: process.env.TRUST_PROXY === "1",
+    secrets: [cfg.coingeckoApiKey ?? "", cfg.llm?.apiKey ?? ""],
+  },
+  port,
+  host,
+);
+process.stdout.write(`ApeGuard server on http://${host}:${port} (CoinGecko mode: ${cfg.coingeckoKeyType}, LLM: ${cfg.llm ? "on" : "off"})\n`);

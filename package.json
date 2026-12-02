@@ -4,8 +4,13 @@
   "description": "Solana token due-diligence + new-pool scout agent where every figure cites its CoinGecko API / Solana RPC source.",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=20" },
-  "bin": { "gecko-sentinel": "dist/cli.js" },
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "gecko-sentinel": "dist/cli.js",
+    "apeguard-server": "dist/server/index.js"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
@@ -13,7 +18,8 @@
     "test:watch": "vitest",
     "dev": "tsx src/cli.ts",
     "analyze": "tsx src/cli.ts analyze",
-    "scout": "tsx src/cli.ts scout"
+    "scout": "tsx src/cli.ts scout",
+    "serve": "tsx src/server/index.ts"
   },
   "dependencies": {
     "@solana/web3.js": "^1.98.4",

@@ -22,6 +22,12 @@ export interface AnalyzeResult {
   ledger: import("../ledger.js").Ledger;
   signals: import("./tools.js").Signals;
   decimals?: number;
+  /** Data gaps / tool errors recorded while gathering evidence. */
+  errors: string[];
+  /** Citation-checked LLM narrative with raw [F#] markers (undefined when no LLM / LLM failed). */
+  narrative?: string;
+  name?: string;
+  symbol?: string;
 }
 
 /**
@@ -73,5 +79,5 @@ export async function analyzeToken(
     generatedAt: now.toISOString(),
     errors: ctx.state.errors,
   });
-  return { memo, mint, flags, policy, dropped, narrated: Boolean(narrative), quote: ctx.state.rawQuote, ledger: ctx.ledger, signals: ctx.state.signals, decimals: ctx.state.signals.decimals };
+  return { memo, mint, flags, policy, dropped, narrated: Boolean(narrative), quote: ctx.state.rawQuote, ledger: ctx.ledger, signals: ctx.state.signals, decimals: ctx.state.signals.decimals, errors: ctx.state.errors, narrative, name: ctx.state.name, symbol: ctx.state.symbol };
 }
