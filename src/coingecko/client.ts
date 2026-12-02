@@ -36,6 +36,9 @@ type Query = Record<string, string | number | boolean | undefined>;
  *   so source URLs recorded for citations are safe to publish.
  * - Serial request queue with min spacing, and retry with backoff on 429 / 5xx (honours Retry-After).
  */
+/** Analyst/Pro-only onchain endpoints: not available on the keyless public API. */
+const ANALYST_ONLY = /^\/onchain\/(pools\/megafilter|networks\/[^/]+\/tokens\/[^/]+\/(top_holders|top_traders|holders_chart|ohlcv\/))/;
+
 export const KEYLESS_BASE_URL = "https://api.geckoterminal.com/api/v2";
 
 export class CoinGeckoClient {
@@ -80,7 +83,7 @@ export class CoinGeckoClient {
 
   private async request<T>(path: string, query: Query, endpoint: string): Promise<Sourced<T>> {
     if (this.keyless) {
-      if (!path.startsWith("/onchain/")) throw new CoinGeckoError(`${endpoint} needs a CoinGecko API key (keyless mode covers onchain endpoints only)`, 401, path);
+      if (!path.startsWith("/onchain/") || ANALYST_ONLY.test(path)) throw new CoinGeckoError(`${endpoint} needs a CoinGecko API key (keyless mode covers onchain endpoints only)`, 401, path);
     } else if (!this.opts.apiKey) {
       throw new CoinGeckoError("COINGECKO_API_KEY is not set (see .env.example)", 401, path);
     }

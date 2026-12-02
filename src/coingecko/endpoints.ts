@@ -101,6 +101,28 @@ export interface OnchainTokenInfo {
     };
   };
 }
+export interface HoldersChart {
+  data: { attributes: { token_holders_list: [string, number][] } };
+}
+export interface TopTraders {
+  data: {
+    attributes: {
+      traders: {
+        address: string;
+        realized_pnl_usd: string | null;
+        unrealized_pnl_usd: string | null;
+        token_balance: string | null;
+        total_buy_usd: string | null;
+        total_sell_usd: string | null;
+        total_buy_count: number | null;
+        total_sell_count: number | null;
+      }[];
+    };
+  };
+}
+export interface TokenOhlcv {
+  data: { attributes: { ohlcv_list: [number, number, number, number, number, number][] } };
+}
 export interface TopHolders {
   data: {
     attributes: {
@@ -186,6 +208,42 @@ export class CoinGeckoApi {
       `/onchain/simple/networks/${SOLANA}/token_price/${addresses.join(",")}`,
       {},
       "/onchain/simple/networks/{network}/token_price/{addresses}",
+    );
+  }
+
+  /** Analyst: holder-count history (days = 7 | 30 | max). */
+  onchainHoldersChart(mint: string, days: "7" | "30" | "max" = "7"): Promise<Sourced<HoldersChart>> {
+    return this.client.get(
+      `/onchain/networks/${SOLANA}/tokens/${mint}/holders_chart`,
+      { days },
+      "/onchain/networks/{network}/tokens/{token_address}/holders_chart",
+    );
+  }
+
+  /** Analyst: most profitable traders of a token (realized PnL, buys/sells). */
+  onchainTopTraders(mint: string, traders = 10): Promise<Sourced<TopTraders>> {
+    return this.client.get(
+      `/onchain/networks/${SOLANA}/tokens/${mint}/top_traders`,
+      { traders, sort: "realized_pnl_usd_desc" },
+      "/onchain/networks/{network_id}/tokens/{token_address}/top_traders",
+    );
+  }
+
+  /** Analyst: token-level OHLCV (aggregated across the token's pools), newest candle first. */
+  onchainTokenOhlcv(mint: string, timeframe: "day" | "hour" = "day", limit = 30): Promise<Sourced<TokenOhlcv>> {
+    return this.client.get(
+      `/onchain/networks/${SOLANA}/tokens/${mint}/ohlcv/${timeframe}`,
+      { limit },
+      "/onchain/networks/{network}/tokens/{token_address}/ohlcv/{timeframe}",
+    );
+  }
+
+  /** Analyst: pool megafilter (age, liquidity, holders, top-10 %, GT/honeypot checks...) for vetted discovery. */
+  onchainMegafilter(params: Record<string, string | number | boolean | undefined>): Promise<Sourced<OnchainPools>> {
+    return this.client.get(
+      "/onchain/pools/megafilter",
+      { networks: SOLANA, include: "base_token", ...params },
+      "/onchain/pools/megafilter",
     );
   }
 

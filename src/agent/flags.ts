@@ -23,6 +23,9 @@ export function computeFlags(s: Signals, ledger: Ledger): Flag[] {
   if (s.topPoolAgeHours !== undefined && s.topPoolAgeHours < 24) f.push({ severity: "medium", text: "Top pool is less than 24 hours old.", factIds: ids(ledger, "Top pool age") });
   if (s.hasCoinGeckoListing === false) f.push({ severity: "info", text: "No CoinGecko coin listing: only onchain DEX data is available.", factIds: ids(ledger, "Token") });
   if ((s.fdvToLiquidity ?? 0) > 100) f.push({ severity: "medium", text: "FDV is over 100x pool liquidity: valuation is thinly backed.", factIds: ids(ledger, "Fully diluted valuation", "Total liquidity reserve") });
+  if (s.holderChangePct !== undefined && s.holderChangePct < -10) f.push({ severity: "medium", text: "Holder count is shrinking.", factIds: ids(ledger, `Holder count change over ${s.holderChangeDays ?? 7}d`) });
+  if (s.maxDrawdownPct !== undefined && s.maxDrawdownPct > 70) f.push({ severity: "medium", text: "Price suffered a >70% peak-to-trough drop in the OHLCV window.", factIds: ids(ledger, ...Array.from(ledger.facts.filter((x) => x.label.startsWith("Max peak-to-trough")).map((x) => x.label))) });
+  if (s.priceChange7dPct !== undefined && s.priceChange7dPct > 300) f.push({ severity: "medium", text: "Price is up >300% in 7 days: late-pump risk.", factIds: ids(ledger, "Price change over 7d (OHLCV close)") });
   return f;
 }
 

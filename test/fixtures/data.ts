@@ -22,6 +22,25 @@ export const fixtures: Record<string, unknown> = {
   [`/onchain/networks/solana/tokens/${MINT}/info`]: {
     data: { attributes: { name: "Wojak", symbol: "WOJAK", gt_score: 72.7, categories: ["Pump Fun"], holders: { count: 19901 }, mint_authority: "no", freeze_authority: "no", is_honeypot: "unknown" } },
   },
+  // TEST FIXTURES (hand-written, not live data) for the Analyst-only endpoints.
+  [`/onchain/networks/solana/tokens/${MINT}/holders_chart`]: {
+    data: { attributes: { token_holders_list: [["2026-11-25T00:00:00Z", 20000], ["2026-11-28T00:00:00Z", 19950], ["2026-12-01T00:00:00Z", 19901]] } },
+  },
+  [`/onchain/networks/solana/tokens/${MINT}/top_traders`]: {
+    data: { attributes: { traders: [
+      { address: "T1", realized_pnl_usd: "50000", unrealized_pnl_usd: null, token_balance: null, total_buy_usd: "10000", total_sell_usd: "60000", total_buy_count: 5, total_sell_count: 9 },
+      { address: "T2", realized_pnl_usd: "20000", unrealized_pnl_usd: null, token_balance: null, total_buy_usd: "30000", total_sell_usd: "50000", total_buy_count: 7, total_sell_count: 3 },
+      { address: "T3", realized_pnl_usd: "1000", unrealized_pnl_usd: null, token_balance: null, total_buy_usd: "9000", total_sell_usd: "10000", total_buy_count: 2, total_sell_count: 2 },
+    ] } },
+  },
+  [`/onchain/networks/solana/tokens/${MINT}/ohlcv/day`]: {
+    data: { attributes: { ohlcv_list: [
+      [1796169600, 0.0021, 0.0022, 0.0020, 0.002108, 1000],
+      [1796083200, 0.0030, 0.0031, 0.0008, 0.0021, 2000],
+      [1795996800, 0.0010, 0.0032, 0.0010, 0.0030, 3000],
+      [1795910400, 0.0010, 0.0011, 0.0009, 0.0010, 4000],
+    ] } },
+  },
   [`/coins/${COIN_ID}/market_chart`]: {
     prices: [[1, 0.0015], [2, 0.0018], [3, 0.002108]],
     total_volumes: [[1, 100000], [2, 200000], [3, 300000]],

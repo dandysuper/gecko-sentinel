@@ -24,6 +24,14 @@ export interface Signals {
   priceUsd?: number;
   /** SPL mint decimals from Solana RPC. */
   decimals?: number;
+  /** Holder-count change over the holders_chart window (%, negative = holders leaving). Analyst. */
+  holderChangePct?: number;
+  holderChangeDays?: number;
+  /** Token OHLCV (Analyst): 7d price change %, and worst peak-to-trough drop within the window %. */
+  priceChange7dPct?: number;
+  maxDrawdownPct?: number;
+  /** Top traders (Analyst): how many of the top traders are net sellers. */
+  topTradersNetSellers?: number;
   /** Owner program of the mint (classic SPL Token vs Token-2022). */
   tokenProgram?: string;
   /** Implied executable swap price (USD per token) from a Jupiter quote, plus the facts it derives from. */
@@ -238,6 +246,77 @@ export async function securityTool(ctx: ToolContext, mint: string): Promise<Tool
   return facts.length ? done(facts, msgs.join("; ") || undefined) : { ok: false, message: msgs.join("; "), facts: [] };
 }
 
+/** Analyst: holder-count trend. A shrinking holder base while price is stable is an early exit signal. */
+export async function holderTrendTool(ctx: ToolContext, mint: string, days: "7" | "30" = "7"): Promise<ToolResult> {
+  try {
+    const c = await ctx.cg.onchainHoldersChart(mint, days);
+    const list = c.data.data.attributes.token_holders_list ?? [];
+    if (list.length < 2) return { ok: false, message: "holders_chart returned too few points", facts: [] };
+    const facts: Fact[] = [];
+    const rec = recorder(ctx, c, facts);
+    const first = list[0] as [string, number], last = list[list.length - 1] as [string, number];
+    const change = first[1] > 0 ? ((last[1] - first[1]) / first[1]) * 100 : 0;
+    ctx.state.signals.holderChangePct = change;
+    ctx.state.signals.holderChangeDays = Number(days);
+    rec(`Holder count ${days} days ago`, first[1], first[1].toLocaleString("en-US"), "data.attributes.token_holders_list[0].1");
+    rec(`Holder count change over ${days}d`, Number(change.toFixed(2)), pct(change), "(list[last].1 - list[0].1) / list[0].1");
+    return done(facts);
+  } catch (e) {
+    return fail(ctx, "holders_chart", e);
+  }
+}
+
+/** Analyst: who is winning in this token and are they still holding? Informational evidence for the memo. */
+export async function topTradersTool(ctx: ToolContext, mint: string, n = 10): Promise<ToolResult> {
+  try {
+    const t = await ctx.cg.onchainTopTraders(mint, n);
+    const list = t.data.data.attributes.traders ?? [];
+    if (!list.length) return { ok: false, message: "top_traders returned no traders", facts: [] };
+    const facts: Fact[] = [];
+    const rec = recorder(ctx, t, facts);
+    const pnl = list.map((x) => num(x.realized_pnl_usd) ?? 0);
+    const total = pnl.reduce((a, b) => a + b, 0);
+    rec("Top traders analysed", list.length, String(list.length), "data.attributes.traders.length");
+    rec("Top trader realized PnL", pnl[0] ?? 0, usd(pnl[0]), "data.attributes.traders[0].realized_pnl_usd");
+    rec("Top traders combined realized PnL", Number(total.toFixed(2)), usd(total), "sum(data.attributes.traders[].realized_pnl_usd)");
+    const sellers = list.filter((x) => (num(x.total_sell_usd) ?? 0) > (num(x.total_buy_usd) ?? 0) * 0.99).length;
+    ctx.state.signals.topTradersNetSellers = sellers;
+    rec("Top traders that sold at least what they bought", sellers, `${sellers} of ${list.length}`, "count(traders[].total_sell_usd >= 0.99 * total_buy_usd)");
+    return done(facts);
+  } catch (e) {
+    return fail(ctx, "top_traders", e);
+  }
+}
+
+/** Analyst: token-level daily OHLCV (works for tokens with no CoinGecko coin listing). */
+export async function ohlcvTool(ctx: ToolContext, mint: string, days = 30): Promise<ToolResult> {
+  try {
+    const o = await ctx.cg.onchainTokenOhlcv(mint, "day", days);
+    // API returns newest first; [ts, open, high, low, close, volume]
+    const c = [...(o.data.data.attributes.ohlcv_list ?? [])].sort((a, b) => a[0] - b[0]);
+    if (c.length < 2) return { ok: false, message: "Not enough OHLCV candles", facts: [] };
+    const facts: Fact[] = [];
+    const rec = recorder(ctx, o, facts);
+    const last = c[c.length - 1] as number[];
+    const week = c[Math.max(0, c.length - 8)] as number[];
+    const ch7 = week[4]! > 0 ? ((last[4]! - week[4]!) / week[4]!) * 100 : 0;
+    let peak = 0, dd = 0;
+    for (const k of c) {
+      peak = Math.max(peak, k[2]!);
+      if (peak > 0) dd = Math.max(dd, ((peak - k[3]!) / peak) * 100);
+    }
+    ctx.state.signals.priceChange7dPct = ch7;
+    ctx.state.signals.maxDrawdownPct = dd;
+    rec(`OHLCV candles (${days}d window)`, c.length, String(c.length), "data.attributes.ohlcv_list.length");
+    rec("Price change over 7d (OHLCV close)", Number(ch7.toFixed(2)), pct(ch7), "(close[last] - close[last-7]) / close[last-7]");
+    rec(`Max peak-to-trough drop (${c.length}d)`, Number(dd.toFixed(2)), pct(dd), "max over candles of (running high - low) / running high");
+    rec("Latest daily volume (OHLCV)", num(last[5]) ?? 0, usd(last[5]), "data.attributes.ohlcv_list[0][5]");
+    return done(facts);
+  } catch (e) {
+    return fail(ctx, "token_ohlcv", e);
+  }
+}
+
 export async function priceHistoryTool(ctx: ToolContext, coinId: string | null | undefined, days = 30): Promise<ToolResult> {
   const id = coinId ?? ctx.state.coinId;
   if (!id) return { ok: false, message: "No CoinGecko coin id (token is onchain-only); price history unavailable.", facts: [] };
@@ -301,6 +380,9 @@ export const TOOL_SCHEMAS = [
   { name: "pools", description: "CoinGecko onchain: top DEX pools, liquidity, volume, pool age for a Solana mint.", parameters: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
   { name: "holders", description: "CoinGecko onchain: top holders concentration and holder count.", parameters: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
   { name: "security", description: "Mint/freeze authority and honeypot flags from CoinGecko, verified directly against Solana RPC.", parameters: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "holder_trend", description: "CoinGecko Analyst: holder-count change over the last 7 days (holders_chart).", parameters: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "top_traders", description: "CoinGecko Analyst: top traders' realized PnL and whether they are selling.", parameters: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
+  { name: "ohlcv", description: "CoinGecko Analyst: token daily OHLCV: 7d change, max drawdown, latest volume.", parameters: { type: "object", properties: { mint: { type: "string" } }, required: ["mint"] } },
   { name: "price_history", description: "CoinGecko market chart: price change, high/low and average volume over N days (needs a CoinGecko listing).", parameters: { type: "object", properties: { days: { type: "number" } } } },
   { name: "comparables", description: "CoinGecko category comparables (peers by market cap).", parameters: { type: "object", properties: {} } },
 ] as const;
@@ -313,6 +395,9 @@ export async function runTool(ctx: ToolContext, name: string, args: Record<strin
     case "pools": return poolsTool(ctx, mint);
     case "holders": return holdersTool(ctx, mint);
     case "security": return securityTool(ctx, mint);
+    case "holder_trend": return holderTrendTool(ctx, mint);
+    case "top_traders": return topTradersTool(ctx, mint);
+    case "ohlcv": return ohlcvTool(ctx, mint);
     case "price_history": return priceHistoryTool(ctx, undefined, Number(args.days ?? 30));
     case "comparables": return comparablesTool(ctx, undefined);
     default: return { ok: false, message: `Unknown tool ${name}`, facts: [] };
@@ -328,6 +413,9 @@ export async function gatherEvidence(ctx: ToolContext, query: string): Promise<v
   await poolsTool(ctx, mint);
   await holdersTool(ctx, mint);
   await securityTool(ctx, mint);
+  await holderTrendTool(ctx, mint);
+  await topTradersTool(ctx, mint);
+  await ohlcvTool(ctx, mint);
   await priceHistoryTool(ctx, undefined, 30);
   await comparablesTool(ctx, undefined);
 }

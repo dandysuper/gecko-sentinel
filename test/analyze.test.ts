@@ -161,3 +161,29 @@ describe("unknown authorities (fixtures)", () => {
     expect(w.policy.verdict).toBe("WARN");
   });
 });
+
+describe("Analyst-only evidence (TEST FIXTURES)", () => {
+  it("records holder trend, top traders and OHLCV facts with sources", async () => {
+    const r = await analyzeToken(deps(), MINT);
+    expect(r.memo).toMatch(/Holder count change over 7d \| -0\.50%/);
+    expect(r.memo).toMatch(/Top traders combined realized PnL \| \$71\.00K/);
+    expect(r.memo).toContain("Top traders that sold at least what they bought | 3 of 3");
+    expect(r.memo).toMatch(/Max peak-to-trough drop \(4d\) \| 7\d\.\d+%/);
+    expect(r.memo).toContain("/onchain/networks/{network_id}/tokens/{token_address}/top_traders");
+    expect(r.flags.some((f) => f.text.includes("peak-to-trough"))).toBe(true);
+  });
+
+  it("warns when the holder base shrinks past the policy limit", async () => {
+    const fx = { [`/onchain/networks/solana/tokens/${MINT}/holders_chart`]: { data: { attributes: { token_holders_list: [["a", 1000], ["b", 800]] } } } };
+    const cg = new CoinGeckoApi(new CoinGeckoClient({ apiKey: "TESTKEY", fetch: mockFetch(fx), minIntervalMs: 0, sleep: async () => {} }));
+    const r = await analyzeToken({ ...deps(), cg }, MINT);
+    expect(r.policy.rules.find((x) => x.rule === "holder_trend")?.status).toBe("warn");
+  });
+
+  it("missing Analyst data is a data gap but does not BLOCK the optional trend rule", async () => {
+    const cg = new CoinGeckoApi(new CoinGeckoClient({ apiKey: undefined, keyType: "keyless", fetch: mockFetch(), minIntervalMs: 0, sleep: async () => {} }));
+    const r = await analyzeToken({ ...deps(), cg }, MINT);
+    expect(r.memo).toMatch(/holders_chart failed: .*needs a CoinGecko API key/);
+    expect(r.policy.rules.find((x) => x.rule === "holder_trend")).toBeUndefined();
+  });
+});

@@ -32,6 +32,8 @@ export interface Policy {
   blockHoneypot: boolean;
   /** Warn if the top pool is younger than this many hours (0 disables). */
   minPoolAgeHours: number;
+  /** Warn (Analyst data, optional) if the holder count fell by more than this % over the chart window (0 disables). */
+  maxHolderDropPct: number;
   onMissing: MissingAction;
 }
 
@@ -45,6 +47,7 @@ export const DEFAULT_POLICY: Policy = {
   maxPriceDeviationPct: 3,
   blockHoneypot: true,
   minPoolAgeHours: 24,
+  maxHolderDropPct: 10,
   onMissing: "block",
 };
 
@@ -83,6 +86,7 @@ const THRESHOLD_LABELS: Partial<Record<keyof Policy, [string, (v: number) => str
   minGtScore: ["Policy: min GeckoTerminal score", (v) => `${v}/100`],
   maxPriceDeviationPct: ["Policy: max quote vs CoinGecko price deviation", (v) => `${v}%`],
   minPoolAgeHours: ["Policy: min top pool age", (v) => `${v} hours`],
+  maxHolderDropPct: ["Policy: max holder-count drop", (v) => `${v}%`],
 };
 
 /**
@@ -157,6 +161,15 @@ export function evaluatePolicy(
 
   if (policy.minPoolAgeHours > 0 && s.topPoolAgeHours !== undefined && s.topPoolAgeHours < policy.minPoolAgeHours) {
     rules.push({ rule: "pool_age", status: "warn", text: `Top pool is younger than ${policy.minPoolAgeHours} hours.`, factIds: [...idsOf(ledger, "Top pool age"), ...t("minPoolAgeHours")] });
+  }
+
+  if (policy.maxHolderDropPct > 0 && s.holderChangePct !== undefined && s.holderChangePct < -policy.maxHolderDropPct) {
+    rules.push({
+      rule: "holder_trend",
+      status: "warn",
+      text: `Holder count fell by more than your ${policy.maxHolderDropPct}% limit over ${s.holderChangeDays ?? 7} days.`,
+      factIds: [...idsOf(ledger, `Holder count change over ${s.holderChangeDays ?? 7}d`), ...t("maxHolderDropPct")],
+    });
   }
 
   {

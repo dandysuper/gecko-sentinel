@@ -9,7 +9,7 @@ describe("loadConfig", () => {
     expect(c.telegram).toBeNull();
   });
   it("defaults to the Pro base URL and picks up real values", () => {
-    const c = loadConfig({ COINGECKO_API_KEY: "abc", LLM_API_KEY: "sk", TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1" });
+    const c = loadConfig({ COINGECKO_PRO_API_KEY: "abc", LLM_API_KEY: "sk", TELEGRAM_BOT_TOKEN: "t", TELEGRAM_CHAT_ID: "1" });
     expect(c.coingeckoBaseUrl).toBe("https://pro-api.coingecko.com/api/v3");
     expect(c.llm?.model).toBe("gpt-4o-mini");
     expect(c.telegram).toEqual({ token: "t", chatId: "1" });
@@ -21,5 +21,14 @@ describe("loadConfig", () => {
     const c = loadConfig({ COINGECKO_API_KEY: "your-coingecko-pro-api-key" });
     expect(c.coingeckoKeyType).toBe("keyless");
     expect(c.coingeckoBaseUrl).toBe("https://api.geckoterminal.com/api/v2");
+  });
+});
+
+describe("pro key env", () => {
+  it("COINGECKO_PRO_API_KEY selects Pro mode and wins over the legacy name", () => {
+    const c = loadConfig({ COINGECKO_PRO_API_KEY: "pro-key", COINGECKO_API_KEY: "old" });
+    expect(c.coingeckoKeyType).toBe("pro");
+    expect(c.coingeckoApiKey).toBe("pro-key");
+    expect(c.coingeckoBaseUrl).toBe("https://pro-api.coingecko.com/api/v3");
   });
 });

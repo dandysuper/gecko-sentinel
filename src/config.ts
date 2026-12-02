@@ -12,7 +12,9 @@ export interface Config {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const placeholder = (v: string | undefined) => !v || v.startsWith("your-");
-  const cgKey = placeholder(env.COINGECKO_API_KEY) ? undefined : env.COINGECKO_API_KEY;
+  // COINGECKO_PRO_API_KEY (Analyst key) wins; COINGECKO_API_KEY kept for backwards compatibility.
+  const rawKey = !placeholder(env.COINGECKO_PRO_API_KEY) ? env.COINGECKO_PRO_API_KEY : env.COINGECKO_API_KEY;
+  const cgKey = placeholder(rawKey) ? undefined : rawKey;
   // No key yet -> keyless public onchain API (CoinGecko's GeckoTerminal API) instead of failing.
   const keyType: Config["coingeckoKeyType"] =
     env.COINGECKO_KEY_TYPE === "keyless" || !cgKey ? "keyless" : env.COINGECKO_KEY_TYPE === "demo" ? "demo" : "pro";
