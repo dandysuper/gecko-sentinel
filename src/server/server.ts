@@ -5,9 +5,11 @@ import { fileURLToPath } from "node:url";
 import { timingSafeEqual } from "node:crypto";
 import { analyzeToken, type AnalyzeResult } from "../agent/analyze.js";
 import { prepareSwap, type SwapRpc } from "../swap/prepare.js";
+import { assessNeed, formatLamportsAsSol, suggestedMaxSol } from "../swap/funds.js";
+import { deriveAta } from "../swap/verify.js";
 import { isSolanaAddress, type SolanaClient } from "../solana/client.js";
 import type { CoinGeckoApi } from "../coingecko/endpoints.js";
-import type { JupiterClient } from "../jupiter/client.js";
+import { WSOL_MINT, type JupiterClient } from "../jupiter/client.js";
 import type { LlmProvider } from "../llm/client.js";
 import { DEFAULT_POLICY, type Policy } from "../policy/policy.js";
 
@@ -244,6 +246,11 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
   }
 
   const refusalMessage = (reasons: string[], a?: AnalyzeResult) => {
+    const head = reasons[0] ?? "refused";
+    // Funds / simulation explanations are already complete sentences; keep them intact for Blinks.
+    if (/^Not enough SOL|^Simulation failed|^This wallet has no SOL|^could not read the wallet's SOL balance/.test(head)) {
+      return head;
+    }
     const cites = (a?.policy.rules ?? []).filter((r) => r.status !== "pass" && r.status !== "pending").flatMap((r) => r.factIds.map((i) => `[${i}]`));
     return `ApeGuard refused: ${reasons.slice(0, 4).join("; ")}${cites.length ? ` Evidence: ${[...new Set(cites)].join(" ")}` : ""}`;
   };
@@ -281,6 +288,38 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
       return send(res, 200, { rules: [{ pathPattern: "/api/actions/**", apiPath: "/api/actions/**" }] });
     }
 
+    if (method === "GET" && u.pathname === "/api/sol-balance") {
+      limit(req, "analyze", limits.analyzePerMin);
+      const account = u.searchParams.get("account") ?? "";
+      if (!isSolanaAddress(account)) throw new HttpError(400, "account must be a valid Solana public key");
+      const mintRaw = u.searchParams.get("mint");
+      if (mintRaw && !isSolanaAddress(mintRaw)) throw new HttpError(400, "mint must be a valid Solana address");
+      const wsolAta = deriveAta(account, WSOL_MINT);
+      const outAta = mintRaw ? deriveAta(account, mintRaw) : null;
+      const [balanceLamports, wsolLamports, outLamports] = await Promise.all([
+        deps.rpc.getBalance(account),
+        deps.rpc.getBalance(wsolAta),
+        outAta ? deps.rpc.getBalance(outAta) : Promise.resolve(0n),
+      ]);
+      const need = assessNeed({
+        balanceLamports,
+        amountLamports: 0n,
+        wsolAtaExists: wsolLamports > 0n,
+        // No mint: reserve rent for a new output ATA (worst case).
+        outAtaExists: outAta ? outLamports > 0n : false,
+      });
+      return send(res, 200, {
+        account,
+        lamports: balanceLamports.toString(),
+        sol: formatLamportsAsSol(balanceLamports),
+        overheadLamports: need.overheadLamports.toString(),
+        overheadSol: formatLamportsAsSol(need.overheadLamports),
+        suggestedMaxSol: suggestedMaxSol(need, limits.maxAmountSol),
+        wsolAtaExists: need.wsolAtaExists,
+        outAtaExists: outAta ? need.outAtaExists : null,
+      });
+    }
+
     if (method === "GET" && u.pathname === "/api/analyze") {
       limit(req, "analyze", limits.analyzePerMin);
       const mint = mintParam(u);
@@ -298,7 +337,7 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
       if (!isSolanaAddress(mint)) throw new HttpError(400, "mint must be a valid Solana address");
       const amountSol = parseAmountSol(String(body.amountSol ?? ""), limits.maxAmountSol);
       const out = await prepare(req, mint, amountSol, String(body.account ?? ""));
-      if (out.status === "refused") return send(res, 422, { status: "refused", message: refusalMessage(out.reasons, out.analysis), reasons: out.reasons, factIds: out.factIds, analysis: out.analysis ? project(out.analysis) : null });
+      if (out.status === "refused") return send(res, 422, { status: "refused", message: refusalMessage(out.reasons, out.analysis), reasons: out.reasons, factIds: out.factIds, detail: out.detail ?? null, analysis: out.analysis ? project(out.analysis) : null });
       return send(res, 200, {
         status: "prepared",
         unsignedTransaction: out.unsignedTransaction,
@@ -342,7 +381,7 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
         limit(req, "prepare", limits.preparePerMin);
         const body = await readJson(req);
         const out = await prepare(req, mint, amountSol, String(body.account ?? ""));
-        if (out.status === "refused") return send(res, 422, { message: refusalMessage(out.reasons, out.analysis) });
+        if (out.status === "refused") return send(res, 422, { message: refusalMessage(out.reasons, out.analysis), ...(out.detail ? { detail: out.detail } : {}) });
         return send(res, 200, { type: "transaction", transaction: out.unsignedTransaction, message: `ApeGuard ${out.analysis.policy.verdict}: policy passed, simulated OK. Approval ${out.approvalHash.slice(0, 12)}... expires ${out.expiresAt}. Review and sign in your wallet.` });
       }
     }

@@ -37,7 +37,7 @@ export function buildTx(opts: { payer?: string; extra?: TransactionInstruction[]
 }
 
 
-export function setup(o: { outAmount?: number; threshold?: number; txB64?: string; simErr?: unknown; credit?: bigint; override?: Record<string, unknown>; rpcAuth?: { mintAuthority: string | null; freezeAuthority: string | null } } = {}) {
+export function setup(o: { outAmount?: number; threshold?: number; txB64?: string; simErr?: unknown; credit?: bigint; override?: Record<string, unknown>; rpcAuth?: { mintAuthority: string | null; freezeAuthority: string | null }; lamports?: bigint | ((address: string) => bigint) } = {}) {
   const log: string[] = [];
   const cg = new CoinGeckoApi(new CoinGeckoClient({ apiKey: "TESTKEY", fetch: mockFetch({ ...FIX, ...(o.override ?? {}) }), minIntervalMs: 0, sleep: async () => {} }));
   const out = o.outAmount ?? FAIR_OUT;
@@ -52,6 +52,11 @@ export function setup(o: { outAmount?: number; threshold?: number; txB64?: strin
   };
   const rpc: SwapRpc = {
     async getAddressLookupTable() { return null; },
+    async getBalance(address: string) {
+      if (typeof o.lamports === "function") return o.lamports(address);
+      if (o.lamports !== undefined) return o.lamports;
+      return 10n * 1_000_000_000n; // 10 SOL: enough for fixture 0.1 SOL swaps
+    },
     async getTokenBalance() { return 0n; },
     async simulate() {
       log.push("simulate");

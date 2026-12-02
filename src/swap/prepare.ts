@@ -6,11 +6,14 @@ import { isSolanaAddress, type SolanaClient } from "../solana/client.js";
 import type { CoinGeckoApi } from "../coingecko/endpoints.js";
 import { DEFAULT_POLICY, priceDeviationPct, type Policy } from "../policy/policy.js";
 import type { FetchLike } from "../types.js";
-import { TOKEN_PROGRAM, verifyUnsignedSwap } from "./verify.js";
+import { TOKEN_PROGRAM, deriveAta, verifyUnsignedSwap } from "./verify.js";
+import { assessNeed, explainSimulationError, solToLamports } from "./funds.js";
 
 /** Read/simulate-only RPC surface. There is deliberately no send method anywhere in ApeGuard. */
 export interface SwapRpc {
   getAddressLookupTable(key: PublicKey): Promise<AddressLookupTableAccount | null>;
+  /** Native SOL balance in lamports. 0 if the account does not exist. */
+  getBalance(address: string): Promise<bigint>;
   /** Raw token balance of an SPL token account (0n if it does not exist). */
   getTokenBalance(account: string): Promise<bigint>;
   simulate(tx: VersionedTransaction, accountToReturn: string): Promise<{ err: unknown; unitsConsumed?: number; accountDataB64?: string | null }>;
@@ -21,6 +24,9 @@ export function web3SwapRpc(url: string): SwapRpc {
   return {
     async getAddressLookupTable(k) {
       return (await c.getAddressLookupTable(k)).value;
+    },
+    async getBalance(a) {
+      return BigInt(await c.getBalance(new PublicKey(a)));
     },
     async getTokenBalance(a) {
       try {
@@ -73,9 +79,11 @@ export interface Refused {
   /** Fact ids backing the refusal (for citations in the memo). */
   factIds: string[];
   analysis?: AnalyzeResult;
+  /** Raw diagnostic (simulation error JSON or lamport breakdown) for a collapsible UI detail. */
+  detail?: string;
 }
 
-const refuse = (reasons: string[], factIds: string[] = [], analysis?: AnalyzeResult): Refused => ({ status: "refused", reasons, factIds, analysis });
+const refuse = (reasons: string[], factIds: string[] = [], analysis?: AnalyzeResult, detail?: string): Refused => ({ status: "refused", reasons, factIds, analysis, ...(detail ? { detail } : {}) });
 
 /**
  * The swap gate. Every call re-gathers fresh evidence and re-quotes; the build step is reached only if
@@ -114,6 +122,29 @@ export async function prepareSwap(intent: PrepareIntent, deps: PrepareDeps): Pro
     return refuse([`worst-case price at minimum output deviates ${worstDev.toFixed(2)}% from the CoinGecko price (limit ${policy.maxPriceDeviationPct}%)`], dev.factIds, a);
   }
 
+  // Pre-check native SOL so we refuse with a clear message instead of a later
+  // Token program Custom:1 (insufficient funds on the wSOL wrap).
+  const amountLamports = solToLamports(intent.amountSol);
+  let need;
+  try {
+    const wsolAta = deriveAta(intent.wallet, WSOL_MINT);
+    const userOutAta = deriveAta(intent.wallet, intent.mint);
+    const [balanceLamports, wsolLamports, outLamports] = await Promise.all([
+      deps.rpc.getBalance(intent.wallet),
+      deps.rpc.getBalance(wsolAta),
+      deps.rpc.getBalance(userOutAta),
+    ]);
+    need = assessNeed({
+      balanceLamports,
+      amountLamports,
+      wsolAtaExists: wsolLamports > 0n,
+      outAtaExists: outLamports > 0n,
+    });
+  } catch (e) {
+    return refuse([`could not read the wallet's SOL balance from RPC: ${e instanceof Error ? e.message : String(e)}`], [], a);
+  }
+  if (!need.enough && need.message) return refuse([need.message], [], a, need.breakdown);
+
   const doFetch = deps.fetch ?? ((u, i) => fetch(u, i));
   let built;
   try {
@@ -139,7 +170,10 @@ export async function prepareSwap(intent: PrepareIntent, deps: PrepareDeps): Pro
 
   const pre = await deps.rpc.getTokenBalance(v.userOutAta);
   const sim = await deps.rpc.simulate(tx, v.userOutAta);
-  if (sim.err) return refuse([`simulation failed: ${JSON.stringify(sim.err)}`], [], a);
+  if (sim.err) {
+    const explained = explainSimulationError(sim.err);
+    return refuse([explained.message], [], a, explained.raw);
+  }
   if (!sim.accountDataB64) return refuse(["simulation did not return the output token account"], [], a);
   const data = Buffer.from(sim.accountDataB64, "base64");
   if (data.length < 72) return refuse(["simulated output account is not a token account"], [], a);

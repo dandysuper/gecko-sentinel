@@ -105,9 +105,37 @@ describe("prepareSwap gate (TEST FIXTURES)", () => {
 
   it("refuses on failed simulation or when the simulated credit is below the minimum output", async () => {
     const a = await prepareSwap(I, setup({ simErr: { InstructionError: [3, "Custom"] } }).deps);
-    expect(a.status === "refused" && a.reasons[0]).toMatch(/simulation failed/);
+    expect(a.status === "refused" && a.reasons[0]).toMatch(/Simulation failed/);
+    expect(a.status === "refused" && a.detail).toContain("InstructionError");
     const b = await prepareSwap(I, setup({ credit: 5n }).deps);
     expect(b.status === "refused" && b.reasons[0]).toMatch(/below the minimum output/);
+  });
+
+  it("maps Token Custom:1, slippage, and AccountNotFound simulation errors to plain messages", async () => {
+    const funds = await prepareSwap(I, setup({ simErr: { InstructionError: [2, { Custom: 1 }] } }).deps);
+    expect(funds.status).toBe("refused");
+    if (funds.status === "refused") {
+      expect(funds.reasons[0]).toMatch(/Not enough SOL in the wallet/i);
+      expect(funds.reasons[0]).not.toMatch(/Custom":1/);
+      expect(funds.detail).toBe('{"InstructionError":[2,{"Custom":1}]}');
+    }
+    const slip = await prepareSwap(I, setup({ simErr: { InstructionError: [5, { Custom: 6001 }] } }).deps);
+    expect(slip.status === "refused" && slip.reasons[0]).toMatch(/slipped past your slippage limit/);
+    const missing = await prepareSwap(I, setup({ simErr: "AccountNotFound" }).deps);
+    expect(missing.status === "refused" && missing.reasons[0]).toMatch(/unfunded/);
+    expect(missing.status === "refused" && missing.detail).toBe('"AccountNotFound"');
+  });
+
+  it("refuses before building when the wallet cannot cover amount + fees + rent", async () => {
+    const { deps, log } = setup({ lamports: 890_000n }); // 0.00089 SOL, Dan's live case
+    const r = await prepareSwap(I, deps);
+    expect(r.status).toBe("refused");
+    if (r.status === "refused") {
+      expect(r.reasons[0]).toMatch(/^Not enough SOL: wallet has 0\.00089 SOL, this swap needs about 0\.10\d+ SOL \(amount \+ fees \+ account rent\)/);
+      expect(r.detail).toMatch(/balance=0\.00089 SOL/);
+    }
+    expect(log).not.toContain("swap:wallet-ok");
+    expect(log).not.toContain("simulate");
   });
 
   it("validates inputs", async () => {

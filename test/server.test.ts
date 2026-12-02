@@ -185,6 +185,29 @@ describe("Solana Action", () => {
     const r = await fetch(`${base}/api/actions/swap?mint=${MINT}&amountSol=0.1`, { method: "POST", body: JSON.stringify({ account: "nope" }) });
     expect(r.status).toBe(400);
   });
+  it("POST for a low-SOL wallet is a 422 with a plain funds message and no transaction", async () => {
+    const { s, base: b } = await boot({ lamports: 890_000n });
+    const r = await fetch(`${b}/api/actions/swap?mint=${MINT}&amountSol=0.1`, { method: "POST", body: JSON.stringify({ account: WALLET }) });
+    expect(r.status).toBe(422);
+    const j = await J(r);
+    expect(j.transaction).toBeUndefined();
+    expect(j.message).toMatch(/^Not enough SOL: wallet has 0\.00089 SOL, this swap needs about /);
+    expect(j.message).not.toMatch(/Custom":1/);
+    expect(j.detail).toMatch(/balance=0\.00089 SOL/);
+    s.close();
+  });
+});
+
+describe("/api/sol-balance", () => {
+  it("returns SOL, overhead and a suggested max for a valid account", async () => {
+    const j = await J(await fetch(`${base}/api/sol-balance?account=${WALLET}`));
+    expect(j.account).toBe(WALLET);
+    expect(j.sol).toBe("10");
+    expect(Number(j.overheadSol)).toBeGreaterThan(0);
+    expect(j.suggestedMaxSol).toBe("1");
+    expect(typeof j.wsolAtaExists).toBe("boolean");
+    expect((await fetch(`${base}/api/sol-balance?account=nope`)).status).toBe(400);
+  });
 });
 
 describe("/api/prepare", () => {
@@ -203,6 +226,17 @@ describe("/api/prepare", () => {
     expect(j.status).toBe("refused");
     expect(j.unsignedTransaction).toBeUndefined();
     expect(j.factIds.length).toBeGreaterThan(0);
+  });
+  it("refuses a low-SOL wallet with a plain message and a raw detail, and does not return a transaction", async () => {
+    const { s, base: b } = await boot({ lamports: 890_000n });
+    const r = await fetch(`${b}/api/prepare`, { method: "POST", body: JSON.stringify({ mint: MINT, amountSol: "0.1", account: WALLET }) });
+    expect(r.status).toBe(422);
+    const j = await J(r);
+    expect(j.unsignedTransaction).toBeUndefined();
+    expect(j.message).toMatch(/^Not enough SOL: wallet has 0\.00089 SOL, this swap needs about /);
+    expect(j.reasons[0]).toMatch(/^Not enough SOL:/);
+    expect(j.detail).toMatch(/balance=0\.00089 SOL/);
+    s.close();
   });
 });
 

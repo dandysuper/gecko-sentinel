@@ -202,3 +202,9 @@ td a { text-decoration:underline; text-decoration-color:var(--faint); text-under
 }
 @media (pointer:coarse) { @keyframes chIn { 0% { opacity:0; transform:translateY(118%); } 100% { opacity:1; transform:none; } } @keyframes aUp { 0% { opacity:0; transform:translateY(18px); } 100% { opacity:1; transform:none; } } }
 @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition-duration:.01ms !important; scroll-behavior:auto !important; } .rv { opacity:1; transform:none; } }
+
+.wallet-sol { font-weight: 600; color: var(--ink); }
+.wallet-sol .max-btn { display: inline; padding: 0; margin-left: 6px; font-size: 13px; font-weight: 700; color: var(--pass); text-decoration: underline; text-underline-offset: 3px; }
+.prepared details.raw { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.prepared details.raw summary { cursor: pointer; font-weight: 600; }
+.prepared details.raw pre { margin: 8px 0 0; white-space: pre-wrap; word-break: break-all; background: var(--code); padding: 10px 12px; border-radius: 12px; }

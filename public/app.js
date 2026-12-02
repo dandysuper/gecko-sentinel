@@ -2,7 +2,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-  const state = { wallet: null, analysis: null, mint: "", amount: 0.1, timer: null };
+  const state = { wallet: null, analysis: null, mint: "", amount: 0.1, timer: null, solInfo: null };
 
   /* ---------- wallet (wallet-standard discovery + Phantom fallback) ---------- */
   const standardWallets = [];
@@ -46,6 +46,58 @@
     $("walletAddr").textContent = state.wallet ? `${state.wallet.name}: ${state.wallet.address.slice(0, 4)}…${state.wallet.address.slice(-4)}` : "";
     $("connectBtn").textContent = state.wallet ? "Connected" : "Connect wallet";
     $("connectBtn").title = state.wallet ? "Wallet connected" : "";
+    refreshWalletSol();
+    updatePrepare();
+  }
+
+  async function refreshWalletSol() {
+    const box = $("walletSol");
+    if (!state.wallet) {
+      state.solInfo = null;
+      if (box) { box.hidden = true; box.replaceChildren(); }
+      return;
+    }
+    try {
+      const q = new URLSearchParams({ account: state.wallet.address });
+      const mint = (state.analysis && state.analysis.mint) || state.mint;
+      if (mint) q.set("mint", mint);
+      const r = await fetch("/api/sol-balance?" + q);
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.message || "balance failed");
+      state.solInfo = j;
+      renderWalletSol();
+    } catch (_) {
+      state.solInfo = null;
+      if (box) { box.hidden = true; box.replaceChildren(); }
+    }
+  }
+
+  function renderWalletSol() {
+    const box = $("walletSol");
+    if (!box) return;
+    const j = state.solInfo;
+    if (!state.wallet || !j) { box.hidden = true; box.replaceChildren(); return; }
+    box.hidden = false;
+    box.replaceChildren();
+    box.appendChild(document.createTextNode("Wallet: " + j.sol + " SOL"));
+    const max = Number(j.suggestedMaxSol);
+    const amt = Number($("amount").value) || state.amount;
+    if (!(max > 0)) {
+      box.appendChild(document.createTextNode(" · not enough for a swap — top up"));
+    } else {
+      box.appendChild(document.createTextNode(" · max about " + j.suggestedMaxSol + " SOL"));
+      if (amt > max + 1e-12) {
+        const use = el("button", "link-btn max-btn", "Use max");
+        use.type = "button";
+        use.addEventListener("click", () => {
+          $("amount").value = j.suggestedMaxSol;
+          state.amount = Number(j.suggestedMaxSol);
+          renderWalletSol();
+        });
+        box.appendChild(document.createTextNode(" "));
+        box.appendChild(use);
+      }
+    }
     updatePrepare();
   }
 
@@ -161,7 +213,15 @@
     if (!a) return;
     const ok = a.verdict === "PASS";
     b.disabled = !(ok && state.wallet);
-    $("prepareHint").textContent = !ok ? "Swap building is disabled: the policy did not return PASS." : !state.wallet ? "Connect a wallet to prepare the swap." : "Builds an unsigned transaction, verifies and simulates it. You sign in your wallet.";
+    let hint = !ok ? "Swap building is disabled: the policy did not return PASS." : !state.wallet ? "Connect a wallet to prepare the swap." : "Builds an unsigned transaction, verifies and simulates it. You sign in your wallet.";
+    if (ok && state.wallet && state.solInfo) {
+      const max = Number(state.solInfo.suggestedMaxSol);
+      const amt = state.amount;
+      if (!(max > 0) || amt > max + 1e-12) {
+        hint = `Wallet has ${state.solInfo.sol} SOL; this swap needs about ${amt} SOL plus fees and account rent. Lower the amount or top up.`;
+      }
+    }
+    $("prepareHint").textContent = hint;
   }
 
   /* ---------- actions ---------- */
@@ -175,6 +235,7 @@
       if (!r.ok) throw new Error(j.message || `HTTP ${r.status}`);
       status("");
       render(j);
+      if (state.wallet) refreshWalletSol();
     } catch (e) { status(String(e.message || e), true); }
     finally { $("go").disabled = false; }
   }
@@ -190,6 +251,12 @@
         box.className = "prepared refused";
         box.appendChild(el("b", "", "Refused — no transaction was built."));
         const ul = el("ul"); for (const x of (j.reasons || [j.message || "Unknown error"])) ul.appendChild(el("li", "", x)); box.appendChild(ul);
+        if (j.detail) {
+          const d = el("details", "raw");
+          d.appendChild(el("summary", "", "Technical detail"));
+          d.appendChild(el("pre", "mono small", j.detail));
+          box.appendChild(d);
+        }
         if (j.factIds && j.factIds.length) { const p = el("div", "small muted", "Evidence: "); chips(p, j.factIds); box.appendChild(p); }
         return;
       }
@@ -213,6 +280,7 @@
 
   /* ---------- wiring ---------- */
   $("form").addEventListener("submit", (e) => { e.preventDefault(); state.mint = $("mint").value.trim(); state.amount = Number($("amount").value) || 0.1; analyze(state.mint, state.amount, $("llm").checked); });
+  $("amount").addEventListener("input", () => { state.amount = Number($("amount").value) || 0.1; renderWalletSol(); });
   $("connectBtn").addEventListener("click", () => connect().catch((e) => status(String(e.message || e), true)));
   $("prepareBtn").addEventListener("click", prepare);
   $("copyBlink").addEventListener("click", () => navigator.clipboard && navigator.clipboard.writeText($("blinkUrl").value));
