@@ -63,6 +63,13 @@ describe("verifyUnsignedSwap (TEST FIXTURE transactions)", () => {
     const unk = new TransactionInstruction({ programId: PublicKey.unique(), keys: [], data: Buffer.alloc(0) });
     expect(verifyUnsignedSwap(buildTx({ extra: [unk] }), intent).problems.join()).toMatch(/unknown program/);
   });
+  it("allows extra ATA creation owned by the user (any mint), rejects other owners and too many", () => {
+    const mk = (owner: string, mint: string) => new TransactionInstruction({ programId: pk(ATA_PROGRAM), keys: [{ pubkey: pk(WALLET), isSigner: true, isWritable: true }, { pubkey: PublicKey.unique(), isSigner: false, isWritable: true }, { pubkey: pk(owner), isSigner: false, isWritable: false }, { pubkey: pk(mint), isSigner: false, isWritable: false }, { pubkey: SystemProgram.programId, isSigner: false, isWritable: false }, { pubkey: pk(TOKEN_PROGRAM), isSigner: false, isWritable: false }], data: Buffer.from([1]) });
+    expect(verifyUnsignedSwap(buildTx({ extra: [mk(WALLET, PublicKey.unique().toBase58())] }), intent).ok).toBe(true);
+    expect(verifyUnsignedSwap(buildTx({ extra: [mk(PublicKey.unique().toBase58(), MINT)] }), intent).problems.join()).toMatch(/not for the user's own/);
+    const many = [1, 2, 3].map(() => mk(WALLET, PublicKey.unique().toBase58()));
+    expect(verifyUnsignedSwap(buildTx({ extra: many }), intent).problems.join()).toMatch(/more than 3 ATA/);
+  });
   it("rejects a transaction without a Jupiter route and garbage input", () => {
     expect(verifyUnsignedSwap(buildTx({ skipJupiter: true }), intent).problems.join()).toMatch(/no Jupiter route/);
     expect(verifyUnsignedSwap("not-a-tx", intent).ok).toBe(false);

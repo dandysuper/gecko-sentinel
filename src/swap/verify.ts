@@ -6,6 +6,8 @@ export const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 export const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 
+export const MAX_ATA_CREATIONS = 3;
+
 export interface TxIntent {
   wallet: string;
   /** Output (bought) mint, classic SPL Token only. */
@@ -58,6 +60,7 @@ export function verifyUnsignedSwap(txB64: string, intent: TxIntent, lookupTables
   const userWsol = deriveAta(intent.wallet, intent.wsolMint);
   const userOut = deriveAta(intent.wallet, intent.mint);
   let sawJupiter = false;
+  let ataCreations = 0;
   msg.compiledInstructions.forEach((ix, n) => {
     const prog = keys[ix.programIdIndex]?.toBase58();
     const acc = ix.accountKeyIndexes.map((i) => keys[i]?.toBase58());
@@ -67,10 +70,13 @@ export function verifyUnsignedSwap(txB64: string, intent: TxIntent, lookupTables
       case COMPUTE_BUDGET_PROGRAM:
         break;
       case ATA_PROGRAM: {
-        // idempotent create: data [1]; accounts [payer, ata, owner, mint, system, token]
-        const okAta = acc[1] === userWsol || acc[1] === userOut;
+        // idempotent create: data [1]; accounts [payer, ata, owner, mint, system, token].
+        // Jupiter may also create the user's ATA for an extra mint a route needs (seen live, Token-2022): allowed only
+        // when owner and payer are the user (cost = rent, bounded by MAX_ATA_CREATIONS); anything owned by others is rejected.
+        ataCreations++;
         if (d.length !== 1 || d[0] !== 1) bad("only idempotent ATA creation is allowed");
-        else if (acc[0] !== intent.wallet || acc[2] !== intent.wallet || !okAta) bad("ATA creation is not for the user's own token accounts");
+        else if (acc[0] !== intent.wallet || acc[2] !== intent.wallet) bad("ATA creation is not for the user's own token accounts");
+        else if (ataCreations > MAX_ATA_CREATIONS) bad(`more than ${MAX_ATA_CREATIONS} ATA creations`);
         break;
       }
       case SYSTEM_PROGRAM: {
