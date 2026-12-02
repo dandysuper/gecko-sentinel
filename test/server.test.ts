@@ -157,4 +157,26 @@ describe("abuse protection", () => {
     expect(await r.text()).not.toContain(KEY);
     s.close();
   });
+  it("global daily upstream cap returns 503 once exhausted", async () => {
+    const { s, base: b } = await boot({}, { dailyUpstreamCap: 2 });
+    const codes: number[] = [];
+    for (let i = 0; i < 4; i++) codes.push((await fetch(`${b}/api/analyze?mint=${PublicKey.unique().toBase58()}`)).status);
+    expect(codes.filter((c) => c === 503).length).toBe(2);
+    expect(codes.slice(0, 2).every((c) => c !== 503)).toBe(true);
+    s.close();
+  });
+  it("behind a proxy, spoofed cf-connecting-ip does not dodge the per-IP limit unless Cloudflare is trusted", async () => {
+    const { deps } = setup();
+    const lim = { analyzePerMin: 2, preparePerMin: 100, maxInFlight: 4, cacheTtlMs: 0, maxAmountSol: 1 };
+    const run = async (trustCloudflare: boolean) => {
+      const s = await startServer({ ...deps, secrets: [KEY], trustProxy: true, trustCloudflare, limits: lim }, 0);
+      const b = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+      const codes: number[] = [];
+      for (let i = 0; i < 4; i++) codes.push((await fetch(`${b}/api/analyze?mint=${MINT}`, { headers: { "x-forwarded-for": "203.0.113.9", "cf-connecting-ip": `198.51.100.${i}` } })).status);
+      s.close();
+      return codes;
+    };
+    expect((await run(false)).filter((c) => c === 429).length).toBeGreaterThanOrEqual(1);
+    expect((await run(true)).filter((c) => c === 429).length).toBe(0);
+  });
 });

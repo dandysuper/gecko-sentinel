@@ -27,11 +27,13 @@ export interface ServerDeps {
   secrets?: string[];
   /** Honour cf-connecting-ip / x-forwarded-for for rate limiting (only behind a trusted proxy). */
   trustProxy?: boolean;
+  /** Also honour cf-connecting-ip. Only enable when the origin is reachable exclusively through Cloudflare (it is spoofable otherwise). */
+  trustCloudflare?: boolean;
   publicDir?: string;
-  limits?: { analyzePerMin: number; preparePerMin: number; maxInFlight: number; cacheTtlMs: number; maxAmountSol: number };
+  limits?: { analyzePerMin: number; preparePerMin: number; maxInFlight: number; cacheTtlMs: number; maxAmountSol: number; dailyUpstreamCap?: number };
 }
 
-const DEFAULT_LIMITS = { analyzePerMin: 10, preparePerMin: 4, maxInFlight: 4, cacheTtlMs: 30_000, maxAmountSol: 1 };
+const DEFAULT_LIMITS = { analyzePerMin: 10, preparePerMin: 4, maxInFlight: 4, cacheTtlMs: 30_000, maxAmountSol: 1, dailyUpstreamCap: 0 };
 
 /** Solana mainnet CAIP-2 id, advertised to Blink clients. */
 export const SOLANA_MAINNET_CAIP2 = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
@@ -92,7 +94,7 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
   function clientIp(req: IncomingMessage): string {
     if (deps.trustProxy) {
       const cf = req.headers["cf-connecting-ip"];
-      if (typeof cf === "string") return cf;
+      if (deps.trustCloudflare && typeof cf === "string") return cf;
       const xff = req.headers["x-forwarded-for"];
       if (typeof xff === "string") return xff.split(",").pop()!.trim();
     }
@@ -108,7 +110,22 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
     if (hits.size > 5000) for (const [k, v] of hits) if (v.reset < t) hits.delete(k);
   }
 
+  // Global (all clients) cap on upstream-hitting requests per UTC day; protects the CoinGecko quota. 0 = off.
+  let dayKey = "";
+  let dayCount = 0;
+  function dailyCap() {
+    const cap = limits.dailyUpstreamCap ?? 0;
+    if (!cap) return;
+    const d = new Date(nowMs()).toISOString().slice(0, 10);
+    if (d !== dayKey) {
+      dayKey = d;
+      dayCount = 0;
+    }
+    if (++dayCount > cap) throw new HttpError(503, "Daily request budget for this public demo is used up; try again after 00:00 UTC.");
+  }
+
   async function guarded<T>(fn: () => Promise<T>): Promise<T> {
+    dailyCap();
     if (inFlight >= limits.maxInFlight) throw new HttpError(503, "Server busy, retry shortly.");
     inFlight++;
     try {

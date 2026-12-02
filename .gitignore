@@ -7,3 +7,5 @@ dist/
 coverage/
 .DS_Store
 out/
+app-config.json
+catalyst-debug.log

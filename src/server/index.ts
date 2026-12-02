@@ -16,8 +16,10 @@ if (process.env.POLICY_FILE) {
   const { readFileSync } = await import("node:fs");
   policy = parsePolicy(JSON.parse(readFileSync(process.env.POLICY_FILE, "utf8")));
 }
-const port = Number(process.env.PORT ?? 8787);
-const host = process.env.HOST ?? "127.0.0.1";
+// Catalyst AppSail injects X_ZOHO_CATALYST_LISTEN_PORT; bind 0.0.0.0 there.
+const port = Number(process.env.X_ZOHO_CATALYST_LISTEN_PORT ?? process.env.PORT ?? 8787);
+const host = process.env.HOST ?? (process.env.X_ZOHO_CATALYST_LISTEN_PORT ? "0.0.0.0" : "127.0.0.1");
+const dailyUpstreamCap = Number(process.env.DAILY_UPSTREAM_CAP ?? 0);
 await startServer(
   {
     cg,
@@ -28,6 +30,8 @@ await startServer(
     policy,
     publicBaseUrl: process.env.PUBLIC_BASE_URL,
     trustProxy: process.env.TRUST_PROXY === "1",
+    trustCloudflare: process.env.TRUST_CLOUDFLARE === "1",
+    limits: dailyUpstreamCap ? { analyzePerMin: 10, preparePerMin: 4, maxInFlight: 4, cacheTtlMs: 30_000, maxAmountSol: 1, dailyUpstreamCap } : undefined,
     secrets: [cfg.coingeckoApiKey ?? "", cfg.llm?.apiKey ?? ""],
   },
   port,

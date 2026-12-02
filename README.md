@@ -144,3 +144,11 @@ CI (`.github/workflows/ci.yml`) runs typecheck, tests and build on Node 20/22. A
 ## License
 
 MIT. Not financial advice.
+
+## Hosting on Zoho Catalyst AppSail
+
+`deploy/catalyst/build.sh <dir>` builds a Node 22 AppSail bundle (`<dir>/app`); `deploy/catalyst/write-config.sh <dir>/app <env-file> <public-url>` writes
+`app-config.json` (git-ignored, mode 600) with `COINGECKO_PRO_API_KEY`, `LLM_*`, `TRUST_PROXY=1`, `DAILY_UPSTREAM_CAP` (global per-UTC-day cap on upstream-hitting
+requests) and `PUBLIC_BASE_URL`. The server reads `X_ZOHO_CATALYST_LISTEN_PORT` and binds `0.0.0.0` there. Deploy with `catalyst deploy --only appsail:apeguard`.
+Behind Catalyst the per-IP limit keys on the last `X-Forwarded-For` entry (appended by the edge, not spoofable); `cf-connecting-ip` is only honoured with `TRUST_CLOUDFLARE=1`.
+Note: Catalyst's edge answers CORS preflight without CORS headers; put a Cloudflare Worker in front (see apeguard-notes) for browser Blinks clients.
