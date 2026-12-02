@@ -1,6 +1,9 @@
 import type { Ledger } from "../ledger.js";
 
 const FACT_REF = /\[F(\d+)\]/g;
+/** Words that turn a number into a comparison or a trend claim. */
+const INFERENCE = /\b(thin\w*|dwarf\w*|drop\w*|declin\w*|fall\w*|fell|surg\w*|spik\w*|trend\w*|suggest\w*|indicat\w*|impl(?:y|ies)|than|versus|vs\.?|compar\w*|down|up|lower|higher|weak\w*|strong\w*|slow\w*|dry|dried|cool\w*)\b/i;
+const PARTIAL_OK = /\b(partial|so far|in progress|unfinished)\b/i;
 
 export interface CitationCheck {
   text: string;
@@ -23,6 +26,12 @@ export function enforceCitations(text: string, ledger: Ledger): CitationCheck {
       const sentence = raw.replace(FACT_REF, (m, n) => (ledger.fact(`F${n}`) ? m : ""));
       const valid = [...sentence.matchAll(FACT_REF)].length > 0;
       const hasNumber = /\d/.test(sentence.replace(FACT_REF, ""));
+      // A figure from an unfinished period (partial candle) may be stated only as "so far", never compared or used as a trend.
+      const citesPartial = [...sentence.matchAll(FACT_REF)].some((m) => ledger.fact(`F${m[1]}`)?.partial);
+      if (citesPartial && (INFERENCE.test(sentence.replace(FACT_REF, "")) || !PARTIAL_OK.test(sentence))) {
+        dropped.push(raw.trim());
+        return false;
+      }
       if (hasNumber && !valid) {
         dropped.push(raw.trim());
         return false;

@@ -22,10 +22,11 @@ export class Ledger {
     value: Fact["value"],
     display: string,
     path?: string,
+    opts?: { partial?: boolean },
   ): Fact {
     const dup = this.facts.find((f) => f.sourceId === sourceId && f.label === label && f.path === path);
     if (dup) return dup;
-    const fact: Fact = { id: `F${this.facts.length + 1}`, label, value, display, sourceId, path };
+    const fact: Fact = { id: `F${this.facts.length + 1}`, label, value, display, sourceId, path, ...(opts?.partial ? { partial: true } : {}) };
     this.facts.push(fact);
     return fact;
   }

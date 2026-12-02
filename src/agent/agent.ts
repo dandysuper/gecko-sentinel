@@ -9,6 +9,9 @@ Tool results list facts with ids like F3. Write a concise memo (max ~180 words, 
 RULES: every sentence that states a number, price, percentage, count or date MUST end with the fact reference(s) it uses, e.g. "Liquidity is $1.2M [F7]."
 Never state a figure that is not in a tool result. Never invent facts. If data is missing, say so without numbers.`;
 
+const PARTIAL_RULE = `
+Facts whose display says "partial" cover an UNFINISHED period (e.g. today's volume so far). You may quote them only as "so far today"; never compare them with full-day figures, never call them thin/low/high/falling and never infer a trend from them. Compare full-period facts only with full-period facts.`;
+
 const POLICY_RULES = `
 When a policy verdict is given: open with one sentence stating the verdict (PASS, WARN or BLOCK) and the main reason, then explain the rules that drove it, citing both the observed fact and the policy threshold fact. Never override, soften or upgrade the verdict. Never recommend buying; describe risk only.`;
 
@@ -21,7 +24,7 @@ export interface AgentResult {
 /** LLM tool-calling loop. The result is passed through enforceCitations so uncited figures are dropped. */
 export async function runAgent(ctx: ToolContext, llm: LlmProvider, query: string, maxSteps = 12): Promise<AgentResult> {
   const messages: ChatMessage[] = [
-    { role: "system", content: SYSTEM },
+    { role: "system", content: SYSTEM + PARTIAL_RULE },
     { role: "user", content: `Analyze this Solana token: ${query}` },
   ];
   for (let step = 1; step <= maxSteps; step++) {
@@ -53,7 +56,7 @@ export async function summarizeLedger(ctx: ToolContext, llm: LlmProvider, policy
       policy.rules.map((r) => `- ${r.rule}: ${r.status.toUpperCase()} (${r.text}) facts: ${r.factIds.join(", ") || "none"}`).join("\n")
     : "";
   const reply = await llm.chat([
-    { role: "system", content: SYSTEM + POLICY_RULES },
+    { role: "system", content: SYSTEM + PARTIAL_RULE + POLICY_RULES },
     { role: "user", content: `Evidence:\n${facts}${verdict}\n\nWrite the memo.` },
   ]);
   const checked = enforceCitations(reply.content ?? "", ctx.ledger);

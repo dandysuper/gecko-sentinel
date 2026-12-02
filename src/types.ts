@@ -27,6 +27,8 @@ export interface Fact {
   sourceId: string;
   /** JSON path inside the source response where the value was read. */
   path?: string;
+  /** Figure covers an unfinished period (e.g. today's OHLCV candle): never compare it with full-period figures. */
+  partial?: boolean;
 }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;

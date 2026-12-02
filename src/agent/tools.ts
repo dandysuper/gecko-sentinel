@@ -45,11 +45,11 @@ export interface ToolContext {
   cg: CoinGeckoApi;
   sol: SolanaClient;
   ledger: Ledger;
-  state: { mint?: string; coinId?: string | null; symbol?: string; name?: string; categories?: string[]; signals: Signals; errors: string[]; poolAddresses?: Set<string>; rawQuote?: import("../jupiter/client.js").JupiterQuote };
+  state: { mint?: string; coinId?: string | null; symbol?: string; name?: string; categories?: string[]; signals: Signals; errors: string[]; now?: () => Date; poolAddresses?: Set<string>; rawQuote?: import("../jupiter/client.js").JupiterQuote };
 }
 
-export function newContext(cg: CoinGeckoApi, sol: SolanaClient): ToolContext {
-  return { cg, sol, ledger: new Ledger(), state: { signals: {}, errors: [] } };
+export function newContext(cg: CoinGeckoApi, sol: SolanaClient, now?: () => Date): ToolContext {
+  return { cg, sol, ledger: new Ledger(), state: { signals: {}, errors: [], now } };
 }
 
 export interface ToolResult {
@@ -58,12 +58,12 @@ export interface ToolResult {
   facts: Pick<Fact, "id" | "label" | "display">[];
 }
 
-type Recorder = (label: string, value: Fact["value"], display: string, path?: string) => Fact;
+type Recorder = (label: string, value: Fact["value"], display: string, path?: string, opts?: { partial?: boolean }) => Fact;
 
 function recorder(ctx: ToolContext, sourced: Sourced<unknown>, out: Fact[]): Recorder {
   const src = ctx.ledger.addSource(sourced.source);
-  return (label, value, display, path) => {
-    const f = ctx.ledger.addFact(src.id, label, value, display, path);
+  return (label, value, display, path, opts) => {
+    const f = ctx.ledger.addFact(src.id, label, value, display, path, opts);
     out.push(f);
     return f;
   };
@@ -332,9 +332,25 @@ export async function ohlcvTool(ctx: ToolContext, mint: string, days = 30): Prom
     ctx.state.signals.priceChange7dPct = ch7;
     ctx.state.signals.maxDrawdownPct = dd;
     rec(`OHLCV candles (${days}d window)`, c.length, String(c.length), "data.attributes.ohlcv_list.length");
-    rec("Price change over 7d (OHLCV close)", Number(ch7.toFixed(2)), pct(ch7), "(close[last] - close[last-7]) / close[last-7]");
+    rec("Price change over 7d (OHLCV close)", Number(ch7.toFixed(2)), pct(ch7), "(close[last] - close[last-7]) / close[last-7]; latest candle close = current price");
     rec(`Max peak-to-trough drop (${c.length}d)`, Number(dd.toFixed(2)), pct(dd), "max over candles of (running high - low) / running high");
-    rec("Latest daily volume (OHLCV)", num(last[5]) ?? 0, usd(last[5]), "data.attributes.ohlcv_list[0][5]");
+    // The newest candle is the current UTC day (unfinished) unless it is older than a day: mark it partial so it is
+    // never compared with full-day figures (the LLM and enforceCitations both honour Fact.partial).
+    const nowMs = (ctx.state.now?.() ?? new Date()).getTime();
+    const lastPartial = (last[0]! + 86_400) * 1000 > nowMs;
+    const full = lastPartial ? c.slice(0, -1) : c;
+    const fullVols = full.map((k) => k[5]!).sort((a, b) => a - b);
+    if (fullVols.length) {
+      const med = fullVols[Math.floor(fullVols.length / 2)] as number;
+      rec(`Median full-day volume (OHLCV, ${full.length} complete days)`, med, usd(med), "median(data.attributes.ohlcv_list[complete candles][5])");
+      const lf = full[full.length - 1] as number[];
+      rec("Latest complete day volume (OHLCV)", num(lf[5]) ?? 0, usd(lf[5]), "last complete candle [5]");
+    }
+    if (lastPartial) {
+      rec("Today's volume so far (OHLCV, PARTIAL day)", num(last[5]) ?? 0, `${usd(last[5])} so far today (partial day; not comparable with full days)`, "data.attributes.ohlcv_list[0][5] (current UTC day, unfinished)", { partial: true });
+    } else {
+      rec("Latest daily volume (OHLCV)", num(last[5]) ?? 0, usd(last[5]), "data.attributes.ohlcv_list[0][5]");
+    }
     return done(facts);
   } catch (e) {
     return fail(ctx, "token_ohlcv", e);

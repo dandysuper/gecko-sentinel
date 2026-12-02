@@ -187,3 +187,37 @@ describe("Analyst-only evidence (TEST FIXTURES)", () => {
     expect(r.policy.rules.find((x) => x.rule === "holder_trend")).toBeUndefined();
   });
 });
+
+describe("partial-day OHLCV candle (TEST FIXTURES)", () => {
+  it("marks today's candle partial and reports the median of complete days separately", async () => {
+    const r = await analyzeToken(deps(), MINT); // deps() clock = 2026-12-02T00:00Z = start of the newest candle
+    expect(r.memo).toMatch(/Today's volume so far \(OHLCV, PARTIAL day\) \| \$1\.00K so far today \(partial day/);
+    expect(r.memo).toMatch(/Median full-day volume \(OHLCV, 3 complete days\) \| \$3\.00K/);
+    expect(r.memo).not.toMatch(/\| Latest daily volume \(OHLCV\)/);
+  });
+
+  it("an older newest candle is complete, not partial", async () => {
+    const d = deps();
+    const r = await analyzeToken({ ...d, now: () => new Date("2026-12-05T00:00:00Z") }, MINT);
+    expect(r.memo).toMatch(/\| Latest daily volume \(OHLCV\) \| \$1\.00K/);
+    expect(r.memo).not.toContain("PARTIAL day");
+  });
+
+  it("drops LLM sentences that compare or infer from the partial candle, keeps 'so far' statements", async () => {
+    const probe = await analyzeToken(deps(), MINT);
+    const partialId = probe.memo.match(/\[(F\d+)\]\([^)]*\) \| Today's volume so far/)![1];
+    const medianId = probe.memo.match(/\[(F\d+)\]\([^)]*\) \| Median full-day volume/)![1];
+    const llm: LlmProvider = {
+      async chat() {
+        return {
+          role: "assistant",
+          content: `Volume is thin today versus the median [${partialId}] [${medianId}]. Volume so far today is $1.00K, a partial day [${partialId}]. Median complete-day volume is $3.00K [${medianId}].`,
+        };
+      },
+    };
+    const r = await analyzeToken({ ...deps(), llm }, MINT);
+    expect(r.dropped).toEqual([`Volume is thin today versus the median [${partialId}] [${medianId}].`]);
+    expect(r.memo).toContain("Volume so far today is $1.00K, a partial day");
+    expect(r.memo).not.toContain("thin today");
+  });
+});

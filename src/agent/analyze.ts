@@ -32,7 +32,7 @@ export async function analyzeToken(
   deps: { cg: CoinGeckoApi; sol: SolanaClient; llm?: LlmProvider | null; agentMode?: boolean; now?: () => Date; policy?: Policy; jupiter?: JupiterClient; amountSol?: number; slippageBps?: number },
   query: string,
 ): Promise<AnalyzeResult> {
-  const ctx = newContext(deps.cg, deps.sol);
+  const ctx = newContext(deps.cg, deps.sol, deps.now);
   let agentNarrative: { narrative: string; dropped: string[] } | undefined;
   if (deps.agentMode && deps.llm) {
     // LLM drives the tools itself; facts are still only what the tools recorded.
