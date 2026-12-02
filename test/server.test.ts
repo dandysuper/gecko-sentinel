@@ -64,6 +64,45 @@ describe("static + CORS", () => {
     expect(headCss.headers.get("content-type")).not.toMatch(/json/);
     expect((await headCss.text()).length).toBe(0);
   });
+  it("serves the /blink preview with versioned official SDK assets and a page-specific CSP", async () => {
+    const page = await fetch(base + "/blink");
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(page.headers.get("cache-control")).toMatch(/no-store/);
+    const csp = page.headers.get("content-security-policy") ?? "";
+    expect(csp).toMatch(/script-src 'self'/);
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(csp).toMatch(/style-src 'self' 'unsafe-inline'/);
+    expect(csp).toMatch(/connect-src 'self' https:\/\/api\.mainnet-beta\.solana\.com/);
+    expect(csp).toMatch(/font-src 'self'/);
+    const html = await page.text();
+    expect(html).toContain("Blink preview");
+    expect(html).toMatch(/blink\.js\?v=/);
+    expect(html).toMatch(/blink\.css\?v=/);
+    expect(html).not.toContain("__ASSET_V__");
+    expect(html).not.toContain("__PUBLIC_BASE__");
+    const home = await (await fetch(base + "/")).text();
+    expect(home).toMatch(/href="\/blink"/);
+    const js = await fetch(base + "/blink.js");
+    expect(js.status).toBe(200);
+    expect(js.headers.get("content-type")).toMatch(/^text\/javascript/);
+    expect(js.headers.get("cache-control")).toMatch(/immutable/);
+    expect((await js.text()).length).toBeGreaterThan(1000);
+    const css = await fetch(base + "/blink.css");
+    expect(css.status).toBe(200);
+    expect(css.headers.get("content-type")).toMatch(/^text\/css/);
+    expect(await css.text()).toMatch(/\.blink/);
+    for (const path of ["/blink", "/blink.js", "/blink.css"]) {
+      const head = await fetch(base + path, { method: "HEAD" });
+      expect(head.status).toBe(200);
+      expect(head.headers.get("content-type")).not.toMatch(/json/);
+      expect((await head.text()).length).toBe(0);
+    }
+    const alias = await fetch(base + "/blink.html");
+    expect(alias.status).toBe(200);
+    expect(alias.headers.get("content-type")).toMatch(/^text\/html/);
+  });
+
   it("answers OPTIONS preflight with Actions CORS headers", async () => {
     const r = await fetch(base + "/api/actions/swap", { method: "OPTIONS" });
     expect(r.status).toBe(204);

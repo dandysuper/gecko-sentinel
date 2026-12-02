@@ -149,6 +149,7 @@
     $("memo").textContent = a.memo;
     const blink = `${location.origin}/api/actions/swap?mint=${a.mint}&amountSol=${state.amount}`;
     $("blinkUrl").value = blink;
+    $("previewBlink").href = "/blink?mint=" + encodeURIComponent(state.mint) + "&amountSol=" + encodeURIComponent(String(state.amount));
     $("inspectBtn").href = "https://dial.to/?action=" + encodeURIComponent("solana-action:" + blink);
     $("prepared").hidden = true;
     updatePrepare();

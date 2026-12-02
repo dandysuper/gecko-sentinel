@@ -53,12 +53,26 @@ const CORS: Record<string, string> = {
   "x-blockchain-ids": SOLANA_MAINNET_CAIP2,
 };
 
+/** Strict CSP for the main UI (no inline script/style). */
+const CSP_PAGE = "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'";
+/**
+ * /blink hosts the official @dialectlabs/blinks React renderer (self-bundled).
+ * The SDK spinner injects a <style> tag and an inline SVG style, so style-src
+ * allows 'unsafe-inline' on this page only. Scripts stay 'self'. confirmTransaction
+ * polls the public Solana RPC (never a secret RPC URL).
+ */
+const CSP_BLINK = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.mainnet-beta.solana.com wss://api.mainnet-beta.solana.com; frame-ancestors 'none'; base-uri 'self'";
+
 const STATIC: Record<string, [string, string, string?]> = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/index.html": ["index.html", "text/html; charset=utf-8"],
+  "/blink": ["blink.html", "text/html; charset=utf-8"],
+  "/blink.html": ["blink.html", "text/html; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/theme.js": ["theme.js", "text/javascript; charset=utf-8"],
+  "/blink.js": ["blink.js", "text/javascript; charset=utf-8"],
   "/style.css": ["style.css", "text/css; charset=utf-8"],
+  "/blink.css": ["blink.css", "text/css; charset=utf-8"],
   "/icon.png": ["icon.png", "image/png"],
   "/icon-512.png": ["icon-512.png", "image/png"],
   "/favicon-32.png": ["favicon-32.png", "image/png"],
@@ -257,7 +271,7 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
       }
       const cache = isPage ? "no-store, no-cache, must-revalidate" : (staticEntry[2] ?? "public, max-age=31536000, immutable");
       const headers: Record<string, string> = { "content-type": staticEntry[1], "cache-control": cache, "x-content-type-options": "nosniff" };
-      if (isPage) headers["content-security-policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'";
+      if (isPage) headers["content-security-policy"] = staticEntry[0] === "blink.html" ? CSP_BLINK : CSP_PAGE;
       res.writeHead(200, headers);
       return void res.end(method === "HEAD" ? undefined : buf);
     }

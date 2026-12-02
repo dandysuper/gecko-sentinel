@@ -12,21 +12,29 @@
     "apeguard-server": "dist/server/index.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/build-blink.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "dev": "tsx src/cli.ts",
     "analyze": "tsx src/cli.ts analyze",
     "scout": "tsx src/cli.ts scout",
-    "serve": "tsx src/server/index.ts"
+    "serve": "tsx src/server/index.ts",
+    "build:blink": "node scripts/build-blink.mjs"
   },
   "dependencies": {
     "@solana/web3.js": "^1.98.4",
     "dotenv": "^16.4.7"
   },
   "devDependencies": {
+    "@dialectlabs/blinks": "^0.22.5",
+    "@dialectlabs/blinks-core": "^0.20.7",
     "@types/node": "^22.10.0",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "esbuild": "^0.28.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
