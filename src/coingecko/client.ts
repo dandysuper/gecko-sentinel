@@ -3,7 +3,11 @@ import type { FetchLike, Sourced } from "../types.js";
 export interface CoinGeckoClientOptions {
   apiKey: string | undefined;
   baseUrl?: string;
-  keyType?: "pro" | "demo";
+  /**
+   * "keyless" = CoinGecko's public GeckoTerminal API (https://api.geckoterminal.com/api/v2): no key,
+   * onchain endpoints only (paths are mapped from /onchain/... ), ~30 calls/min. Used until a key exists.
+   */
+  keyType?: "pro" | "demo" | "keyless";
   fetch?: FetchLike;
   /** Minimum spacing between requests (ms). Default 250 (~4 rps, well under Analyst limits). */
   minIntervalMs?: number;
@@ -32,6 +36,8 @@ type Query = Record<string, string | number | boolean | undefined>;
  *   so source URLs recorded for citations are safe to publish.
  * - Serial request queue with min spacing, and retry with backoff on 429 / 5xx (honours Retry-After).
  */
+export const KEYLESS_BASE_URL = "https://api.geckoterminal.com/api/v2";
+
 export class CoinGeckoClient {
   private readonly baseUrl: string;
   private readonly doFetch: FetchLike;
@@ -43,17 +49,23 @@ export class CoinGeckoClient {
   private lastAt = 0;
 
   constructor(private readonly opts: CoinGeckoClientOptions) {
-    this.baseUrl = (opts.baseUrl ?? "https://pro-api.coingecko.com/api/v3").replace(/\/$/, "");
+    const keyless = opts.keyType === "keyless";
+    this.baseUrl = (opts.baseUrl ?? (keyless ? KEYLESS_BASE_URL : "https://pro-api.coingecko.com/api/v3")).replace(/\/$/, "");
     this.doFetch = opts.fetch ?? ((u, i) => fetch(u, i));
     this.sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.now = opts.now ?? (() => new Date());
-    this.minIntervalMs = opts.minIntervalMs ?? 250;
+    this.minIntervalMs = opts.minIntervalMs ?? (keyless ? 2100 : 250);
     this.maxRetries = opts.maxRetries ?? 4;
+  }
+
+  get keyless(): boolean {
+    return this.opts.keyType === "keyless";
   }
 
   /** Build the public (credential-free) URL for a request. */
   buildUrl(path: string, query?: Query): string {
-    const u = new URL(this.baseUrl + path);
+    const mapped = this.keyless ? path.replace(/^\/onchain(?=\/)/, "") : path;
+    const u = new URL(this.baseUrl + mapped);
     for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined) u.searchParams.set(k, String(v));
     return u.toString();
   }
@@ -67,21 +79,26 @@ export class CoinGeckoClient {
   }
 
   private async request<T>(path: string, query: Query, endpoint: string): Promise<Sourced<T>> {
-    if (!this.opts.apiKey) {
+    if (this.keyless) {
+      if (!path.startsWith("/onchain/")) throw new CoinGeckoError(`${endpoint} needs a CoinGecko API key (keyless mode covers onchain endpoints only)`, 401, path);
+    } else if (!this.opts.apiKey) {
       throw new CoinGeckoError("COINGECKO_API_KEY is not set (see .env.example)", 401, path);
     }
     const url = this.buildUrl(path, query);
     const headerName = this.opts.keyType === "demo" ? "x-cg-demo-api-key" : "x-cg-pro-api-key";
+    const headers: Record<string, string> = { accept: "application/json" };
+    if (!this.keyless && this.opts.apiKey) headers[headerName] = this.opts.apiKey;
     for (let attempt = 0; ; attempt++) {
       const wait = this.lastAt + this.minIntervalMs - Date.now();
       if (wait > 0) await this.sleep(wait);
       this.lastAt = Date.now();
       const res = await this.doFetch(url, {
-        headers: { accept: "application/json", [headerName]: this.opts.apiKey },
+        headers,
       });
       if (res.ok) {
         const data = (await res.json()) as T;
-        return { data, source: { kind: "coingecko", label: `CoinGecko ${endpoint}`, endpoint, url, fetchedAt: this.now().toISOString() } };
+        const label = this.keyless ? `CoinGecko onchain (GeckoTerminal public API) ${endpoint}` : `CoinGecko ${endpoint}`;
+        return { data, source: { kind: "coingecko", label, endpoint, url, fetchedAt: this.now().toISOString() } };
       }
       const retryable = res.status === 429 || res.status >= 500;
       if (!retryable || attempt >= this.maxRetries) {

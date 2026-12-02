@@ -17,4 +17,9 @@ describe("loadConfig", () => {
   it("supports demo keys", () => {
     expect(loadConfig({ COINGECKO_API_KEY: "k", COINGECKO_KEY_TYPE: "demo" }).coingeckoBaseUrl).toBe("https://api.coingecko.com/api/v3");
   });
+  it("falls back to the keyless public onchain API when there is no key", () => {
+    const c = loadConfig({ COINGECKO_API_KEY: "your-coingecko-pro-api-key" });
+    expect(c.coingeckoKeyType).toBe("keyless");
+    expect(c.coingeckoBaseUrl).toBe("https://api.geckoterminal.com/api/v2");
+  });
 });

@@ -170,6 +170,12 @@ export async function holdersTool(ctx: ToolContext, mint: string): Promise<ToolR
     const rec = recorder(ctx, i, facts);
     const holders = i.data.data.attributes.holders;
     if (holders?.count != null) rec("Holder count", holders.count, holders.count.toLocaleString("en-US"), "data.attributes.holders.count");
+    // Fallback when the top_holders list is unavailable (e.g. keyless mode): CoinGecko's own top-10 distribution.
+    const dist = num(holders?.distribution_percentage?.top_10);
+    if (ctx.state.signals.top10HolderPct === undefined && dist !== null) {
+      ctx.state.signals.top10HolderPct = dist;
+      rec("Top-10 holders share", Number(dist.toFixed(4)), pct(dist), "data.attributes.holders.distribution_percentage.top_10");
+    }
   } catch (e) {
     errs.push(fail(ctx, "token_info", e).message ?? "");
   }

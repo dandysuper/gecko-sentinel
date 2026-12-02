@@ -3,7 +3,7 @@ import "dotenv/config";
 export interface Config {
   coingeckoApiKey: string | undefined;
   coingeckoBaseUrl: string;
-  coingeckoKeyType: "pro" | "demo";
+  coingeckoKeyType: "pro" | "demo" | "keyless";
   solanaRpcUrl: string;
   llm: { baseUrl: string; apiKey: string; model: string } | null;
   telegram: { token: string; chatId: string } | null;
@@ -12,14 +12,19 @@ export interface Config {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const placeholder = (v: string | undefined) => !v || v.startsWith("your-");
-  const keyType = env.COINGECKO_KEY_TYPE === "demo" ? "demo" : "pro";
+  const cgKey = placeholder(env.COINGECKO_API_KEY) ? undefined : env.COINGECKO_API_KEY;
+  // No key yet -> keyless public onchain API (CoinGecko's GeckoTerminal API) instead of failing.
+  const keyType: Config["coingeckoKeyType"] =
+    env.COINGECKO_KEY_TYPE === "keyless" || !cgKey ? "keyless" : env.COINGECKO_KEY_TYPE === "demo" ? "demo" : "pro";
   const llmKey = env.LLM_API_KEY;
   const tg = env.TELEGRAM_BOT_TOKEN;
   return {
-    coingeckoApiKey: placeholder(env.COINGECKO_API_KEY) ? undefined : env.COINGECKO_API_KEY,
+    coingeckoApiKey: cgKey,
     coingeckoBaseUrl:
-      env.COINGECKO_BASE_URL ??
-      (keyType === "pro" ? "https://pro-api.coingecko.com/api/v3" : "https://api.coingecko.com/api/v3"),
+      keyType === "keyless"
+        ? "https://api.geckoterminal.com/api/v2"
+        : env.COINGECKO_BASE_URL ??
+          (keyType === "pro" ? "https://pro-api.coingecko.com/api/v3" : "https://api.coingecko.com/api/v3"),
     coingeckoKeyType: keyType,
     solanaRpcUrl: env.SOLANA_RPC_URL ?? "https://api.mainnet-beta.solana.com",
     llm: placeholder(llmKey)

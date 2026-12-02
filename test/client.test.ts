@@ -56,4 +56,19 @@ describe("CoinGeckoClient", () => {
     const c = new CoinGeckoClient({ apiKey: undefined, fetch: async () => ok({}) });
     await expect(c.get("/x")).rejects.toThrow(/COINGECKO_API_KEY/);
   });
+
+  it("keyless mode maps /onchain paths to the public API and sends no key header", async () => {
+    const seen: { url: string; headers: Record<string, string> }[] = [];
+    const fetch = async (u: string, i?: RequestInit) => {
+      seen.push({ url: u, headers: (i?.headers ?? {}) as Record<string, string> });
+      return ok({ data: {} });
+    };
+    const c = new CoinGeckoClient({ apiKey: undefined, keyType: "keyless", fetch, minIntervalMs: 0 });
+    const r = await c.get("/onchain/networks/solana/tokens/abc/info", {}, "/onchain/networks/{network}/tokens/{address}/info");
+    expect(seen[0]!.url).toBe("https://api.geckoterminal.com/api/v2/networks/solana/tokens/abc/info");
+    expect(Object.keys(seen[0]!.headers).some((h) => h.startsWith("x-cg-"))).toBe(false);
+    expect(r.source.label).toContain("GeckoTerminal public API");
+    await expect(c.get("/coins/bitcoin")).rejects.toThrow(/needs a CoinGecko API key/);
+    expect(seen).toHaveLength(1);
+  });
 });

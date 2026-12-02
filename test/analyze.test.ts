@@ -113,3 +113,28 @@ describe("analyzeToken policy wiring (fixtures)", () => {
     expect(r.dropped).toEqual(["It will moon 1000x."]);
   });
 });
+
+describe("top-10 share fallback (fixtures)", () => {
+  it("uses token-info distribution when the top_holders list is unavailable", async () => {
+    const cg = new CoinGeckoApi(
+      new CoinGeckoClient({
+        apiKey: "TESTKEY",
+        minIntervalMs: 0,
+        sleep: async () => {},
+        fetch: async (u, i) => {
+          if (u.includes("/top_holders")) return new Response("{}", { status: 401 });
+          if (u.includes("/info")) {
+            const r = await mockFetch({})(u, i);
+            const j = (await r.json()) as { data: { attributes: { holders: Record<string, unknown> } } };
+            j.data.attributes.holders.distribution_percentage = { top_10: "61.5" };
+            return new Response(JSON.stringify(j), { status: 200, headers: { "content-type": "application/json" } });
+          }
+          return mockFetch({})(u, i);
+        },
+      }),
+    );
+    const r = await analyzeToken({ ...deps(), cg }, MINT);
+    expect(r.memo).toMatch(/Top-10 holders share \| 61\.50%.*distribution_percentage\.top_10/);
+    expect(r.policy.verdict).toBe("BLOCK");
+  });
+});
