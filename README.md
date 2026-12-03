@@ -3,7 +3,7 @@
 # ApeGuard
 
 
-> A **pre-trade risk agent for Solana memecoins**. Paste a mint: ApeGuard gathers CoinGecko onchain evidence and Solana RPC facts, checks them against **your own risk policy**, and writes a memo where **every figure is traceable** to the endpoint (or RPC call) it came from. It will only prepare a wallet-signed swap when your policy says PASS. (Repo: `gecko-sentinel`, the evidence engine ApeGuard is built on.)
+> A **pre-trade risk agent for Solana memecoins**. Paste a mint: ApeGuard gathers CoinGecko onchain evidence and Solana RPC facts, checks them against **your own risk policy**, and writes a memo where **every figure is traceable** to the endpoint (or RPC call) it came from. Buying requires a policy PASS. Wallet scans also let holders prepare a simulated sale to SOL after a WARN or BLOCK. (Repo: `gecko-sentinel`, the evidence engine ApeGuard is built on.)
 
 **Status (Dec 2 2026):** evidence engine (incl. Analyst endpoints), policy engine (PASS / WARN / BLOCK with cited facts), Jupiter quote check and the PASS-gated unsigned-swap path with simulation are working; LLM narrative works when an LLM key is set; Blink and the web UI are in progress — see [docs/APEGUARD_PLAN.md](docs/APEGUARD_PLAN.md).
 
@@ -75,6 +75,16 @@ npm run serve               # http://127.0.0.1:8787  (PORT / HOST / PUBLIC_BASE_
 - **Solana Action / Blink:** `GET /actions.json`, `GET /api/actions/swap?mint=<mint>&amountSol=0.1` (metadata + verdict), `POST` same URL with `{"account": "<pubkey>"}` → unsigned base64 transaction **only if the policy passes**, otherwise HTTP 422 `{message}` with `[F#]` citations. Fresh evidence and a fresh quote on every POST. Preview the card in a real Dialect renderer at `/blink?mint=<mint>` (official `@dialectlabs/blinks` SDK, self-hosted; signs with Phantom). Public inspectors such as dial.to are currently paused. Action URL = `<base>/api/actions/swap?mint=<mint>` (`PUBLIC_BASE_URL` must be the public https origin).
 - Limits: ≤1 SOL per request, per-IP rate limits, 2 KiB bodies, upstream errors are scrubbed (keys never appear in responses).
 
+### Wallet scan and exit swaps
+
+Open **Wallet** and enter a public Solana address. Connecting a wallet fills in its address. Each holding shows its amount, USD value when available, and up to three cited policy reasons. Only the connected owner can sign a prepared exit in the UI.
+
+| Endpoint | Behavior |
+|---|---|
+| `GET /api/wallet/scan?owner=<pubkey>` | Returns SOL balance and holdings ranked by USD value. Unknown values sort last. Known holdings below $1 are marked as dust. The default scan cap is 10, configurable with `WALLET_SCAN_MAX` up to 20. The server admits three scans per IP per minute and shares cached analyses with the mint checker. |
+| `POST /api/swap/exit` | Send `mint`, `account`, and optionally a token `amount` or `fraction` as a decimal string. Omitting both sells the full balance. Slippage defaults to 300 bps and caps at 1000. Impact above 5% produces a warning. Above 50%, preparation requires explicit `acceptHighImpact: true`. A successful response includes the quote, unsigned transaction, approval hash, and expiry. A refusal returns HTTP 422 with reasons. |
+| `GET /api/actions/exit?mint=<mint>` | Returns the current verdict and Sell 100% / Sell 50% Action links. POST a public `account` to the selected link to prepare its unsigned transaction. |
+
 ## How CoinGecko API is used
 
 CoinGecko is the core data layer (`src/coingecko/`). A typed client handles Pro auth, serial request spacing, and retry/backoff on `429`/`5xx` (honouring `Retry-After`). Endpoints used:
@@ -94,7 +104,7 @@ CoinGecko is the core data layer (`src/coingecko/`). A typed client handles Pro 
 | Who is winning / still selling (Analyst) | `/onchain/networks/solana/tokens/{address}/top_traders` |
 | Token-level OHLCV: 7d change, max drawdown (Analyst) | `/onchain/networks/solana/tokens/{address}/ohlcv/day` |
 | Wallet token names and symbols | `/onchain/networks/solana/tokens/multi/{addresses}` |
-| SOL/USD reference for the swap-quote deviation check | `/onchain/simple/networks/solana/token_price/{addresses}` |
+| Wallet token prices and SOL/USD reference for the swap-quote deviation check | `/onchain/simple/networks/solana/token_price/{addresses}` |
 
 Set `COINGECKO_PRO_API_KEY` for Pro/Analyst mode (`x-cg-pro-api-key` header). Without a key ApeGuard uses the keyless public onchain API and reports Analyst-only data as data gaps.
 
@@ -103,6 +113,7 @@ Agent tooling for builders: the CoinGecko MCP server (`https://mcp.pro-api.coing
 ## How Solana is used
 
 - Network id `solana` is used for all CoinGecko onchain (GeckoTerminal) endpoints.
+- Wallet scans read both SPL Token programs with `getParsedTokenAccountsByOwner`, sum raw balances by mint, and exclude wSOL from policy checks. Jupiter exits spend from the associated input token account. When a balance spans accounts, the selected amount must fit in that account. Exit verification checks the unsigned message, then simulation checks the exact token debit and minimum native SOL proceeds after the fee allowance.
 - **Direct on-chain verification:** `src/solana/client.ts` uses `@solana/web3.js` to read the SPL Token / Token-2022 mint account (`getParsedAccountInfo`) and extract the real **mint authority** and **freeze authority**. The memo cross-checks them against CoinGecko's flags and raises a flag if they disagree.
 - **Swap safety (no keys, no signing):** `prepare` quotes SOL→token on Jupiter, compares the implied price with CoinGecko's, and only if the policy says PASS asks Jupiter to build the swap for the user's *public* address. Before building, it checks the wallet's SOL balance against the amount plus estimated fees and ATA rent, and maps common simulation errors (insufficient funds, slippage, unfunded account) to plain messages. `src/swap/verify.ts` allowlists every instruction (fee payer = user, SOL transfer only to the user's own wSOL account for the exact amount, no approvals/authority changes), `simulateTransaction` (sigVerify off) must succeed and credit at least the minimum output, and the unsigned transaction is released with an approval hash and 30 s expiry. ApeGuard has no send/sign code path.
 - The scout resolves each new pool's base-token mint and verifies it on-chain before it makes the daily brief.
