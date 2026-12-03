@@ -25,6 +25,7 @@
     } else {
       throw new Error("No Solana wallet found. Install Phantom (or any wallet-standard wallet) and reload.");
     }
+    $("scanOwner").value = state.wallet.address;
     renderWallet();
   }
 
@@ -277,6 +278,125 @@
     } catch (e) { box.className = "prepared refused"; box.replaceChildren(el("div", "", String(e.message || e))); }
     finally { updatePrepare(); }
   }
+
+  function rawDetail(result) {
+    const details = el("details", "raw");
+    details.append(el("summary", "", "Technical detail"), el("pre", "mono small", JSON.stringify(result, null, 2)));
+    return details;
+  }
+
+  function exitControls(card, token, owner) {
+    const controls = el("div", "wallet-controls");
+    const fraction = el("select");
+    fraction.setAttribute("aria-label", "Amount to sell");
+    for (const [value, label] of [["1", "100%"], ["0.5", "50%"], ["custom", "Custom amount"]]) {
+      const option = el("option", "", label);
+      option.value = value;
+      fraction.append(option);
+    }
+    const amount = el("input");
+    amount.inputMode = "decimal";
+    amount.placeholder = "Token amount";
+    amount.setAttribute("aria-label", "Custom token amount");
+    amount.hidden = true;
+    const prepare = el("button", "btn", "Swap to SOL");
+    const box = el("div", "wallet-exit");
+    controls.append(fraction, amount, prepare);
+    card.append(controls, box);
+    let revision = 0;
+    function invalidate() {
+      revision++;
+      amount.hidden = fraction.value !== "custom";
+      prepare.disabled = false;
+      box.replaceChildren();
+    }
+    fraction.onchange = amount.oninput = invalidate;
+    async function build(acceptHighImpact = false) {
+      const current = ++revision;
+      prepare.disabled = true;
+      box.replaceChildren(el("p", "muted", "Preparing exit…"));
+      try {
+        const sale = fraction.value === "custom" ? { amount: amount.value.trim() } : { fraction: fraction.value };
+        const r = await fetch("/api/swap/exit", { method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ mint: token.mint, account: owner, ...sale, acceptHighImpact }) });
+        const j = await r.json();
+        if (current !== revision || !box.isConnected) return;
+        box.replaceChildren();
+        for (const warning of j.warnings || []) box.append(el("p", "tagpill warn", warning));
+        if (!r.ok) {
+          box.append(el("p", "", j.message || "Exit unavailable"), rawDetail(j));
+          if (j.message === "Confirm high price impact before preparing this exit") {
+            const confirm = el("button", "btn", "Accept high impact and prepare");
+            confirm.onclick = () => build(true);
+            box.append(confirm);
+          }
+          return;
+        }
+        const q = j.quote;
+        box.append(el("p", "", `Sell ${q.inUi} for ${q.outSol} SOL · Minimum ${q.minOutSol} SOL · Price impact ${q.priceImpactPct}%`), rawDetail(j));
+        const expiry = el("p", "small muted");
+        const sign = el("button", "btn", "Sign & send in wallet");
+        box.append(expiry, sign);
+        let submitted = false;
+        function tick() {
+          const remaining = Math.max(0, Math.ceil((Date.parse(j.expiresAt) - Date.now()) / 1000));
+          sign.hidden = state.wallet?.address !== owner;
+          sign.disabled = submitted || !remaining;
+          expiry.textContent = remaining ? `Approval expires in ${remaining}s` : "Approval expired. Prepare the exit again.";
+          if (!remaining || !sign.isConnected) clearInterval(timer);
+        }
+        const timer = setInterval(tick, 500);
+        tick();
+        sign.onclick = async () => {
+          if (submitted || state.wallet?.address !== owner || Date.now() >= Date.parse(j.expiresAt)) return;
+          submitted = true;
+          tick();
+          try { box.append(el("p", "mono", "Submitted: " + await signAndSend(j.unsignedTransaction))); }
+          catch (e) { box.append(el("p", "", e.message)); submitted = false; tick(); }
+        };
+      } catch (e) {
+        if (current === revision) box.textContent = e.message;
+      } finally { if (current === revision) prepare.disabled = false; }
+    }
+    prepare.onclick = () => build();
+  }
+
+  function holdingCard(token, owner) {
+    const card = el("article", "card wallet-token");
+    const heading = el("div", "card-h");
+    const link = el("a", "", [token.symbol, token.name].filter(Boolean).join(" · ") || token.mint);
+    link.href = "?mint=" + encodeURIComponent(token.mint);
+    heading.append(link, el("span", "tagpill " + (token.verdict || "").toLowerCase(), token.verdict || "Skipped · " + token.skipped));
+    card.append(heading, el("p", "", `Amount ${token.amount} · USD value ${token.valueUsd === null ? "unknown" : token.valueUsd.toLocaleString()}`));
+    for (const reason of token.reasons) {
+      const row = el("p", "small", reason.text + " ");
+      for (const id of reason.factIds) {
+        const fact = token.facts.find(f => f.id === id);
+        const chip = el("span", "chip", "[" + id + "]");
+        if (fact) chip.title = fact.label + " · " + fact.display;
+        row.append(chip);
+      }
+      card.append(row);
+    }
+    if (["WARN", "BLOCK"].includes(token.verdict)) exitControls(card, token, owner);
+    return card;
+  }
+
+  let scanRevision = 0;
+  $("scanForm").onsubmit = async e => {
+    e.preventDefault();
+    const current = ++scanRevision;
+    $("scanResults").replaceChildren();
+    $("scanStatus").textContent = "Scanning wallet…";
+    try {
+      const r = await fetch("/api/wallet/scan?" + new URLSearchParams({ owner: $("scanOwner").value.trim() }));
+      const scan = await r.json();
+      if (current !== scanRevision) return;
+      if (!r.ok) throw Error(scan.message);
+      $("scanStatus").textContent = `${scan.owner} · ${scan.solBalance} SOL · ${scan.scanned} scanned · ${scan.skipped} skipped`;
+      for (const t of scan.tokens) $("scanResults").append(holdingCard(t, scan.owner));
+    } catch (e) { if (current === scanRevision) $("scanStatus").textContent = e.message; }
+  };
 
   /* ---------- wiring ---------- */
   $("form").addEventListener("submit", (e) => { e.preventDefault(); state.mint = $("mint").value.trim(); state.amount = Number($("amount").value) || 0.1; analyze(state.mint, state.amount, $("llm").checked); });

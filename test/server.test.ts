@@ -29,6 +29,7 @@ describe("static + CORS", () => {
   it("serves the UI, icon and web3 bundle", async () => {
     const html = await (await fetch(base + "/")).text();
     expect(html).toContain("ApeGuard");
+    expect(html).toContain('<section id="wallet"');
     const icon = await fetch(base + "/icon.png");
     expect(icon.headers.get("content-type")).toBe("image/png");
     expect((await icon.arrayBuffer()).byteLength).toBeGreaterThan(1000);

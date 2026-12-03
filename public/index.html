@@ -33,7 +33,7 @@
   <header class="nav" id="nav">
     <a class="seal" href="#check" aria-label="ApeGuard home"><img src="/icon.png?v=__ASSET_V__" alt="" width="30" height="30" /></a>
     <nav class="pill links" aria-label="Sections">
-      <a href="#check">Check</a><span class="sep"></span><a href="#how">How it works</a><span class="sep"></span><a href="#blink">Blink</a><span class="sep"></span><a href="#data">Data</a>
+      <a href="#check">Check</a><span class="sep"></span><a href="#wallet">Wallet</a><span class="sep"></span><a href="#how">How it works</a><span class="sep"></span><a href="#blink">Blink</a><span class="sep"></span><a href="#data">Data</a>
     </nav>
     <div class="pill wallet">
       <span id="walletAddr" class="addr"></span>
@@ -116,6 +116,18 @@
       </div>
 
       <details class="card memo-md"><summary>Full memo (markdown)</summary><pre id="memo" class="memo"></pre></details>
+    </section>
+
+    <section id="wallet" class="section">
+      <h2 class="h2">Scan my wallet</h2>
+      <form id="scanForm" class="card wallet-controls">
+        <label for="scanOwner">Public wallet address</label>
+        <input id="scanOwner" class="mono" required autocomplete="off" spellcheck="false" placeholder="Solana address">
+        <button class="btn">Scan wallet</button>
+      </form>
+      <p id="scanStatus" class="small muted" role="status"></p>
+      <div id="scanResults"></div>
+      <p class="attr small muted">CoinGecko / GeckoTerminal / Solana RPC / Jupiter</p>
     </section>
 
     <section id="how" class="section">
