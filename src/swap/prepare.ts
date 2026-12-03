@@ -16,8 +16,8 @@ export interface SwapRpc {
   getBalance(address: string): Promise<bigint>;
   /** Raw token balance of an SPL token account (0n if it does not exist). */
   getTokenBalance(account: string): Promise<bigint>;
-  simulateExit?(tx: VersionedTransaction, input: string, wallet: string): Promise<{
-    err: unknown; input?: { data: string; program: string } | null; lamports?: bigint;
+  simulateExit?(tx: VersionedTransaction, input: string, wallet: string, wsol?: string): Promise<{
+    err: unknown; input?: { data: string; program: string } | null; lamports?: bigint; wsolLamports?: bigint;
   }>;
   simulate(tx: VersionedTransaction, accountToReturn: string): Promise<{ err: unknown; unitsConsumed?: number; accountDataB64?: string | null }>;
 }
@@ -38,11 +38,12 @@ export function web3SwapRpc(url: string): SwapRpc {
         return 0n;
       }
     },
-    async simulateExit(tx, input, wallet) {
+    async simulateExit(tx, input, wallet, wsol) {
       const r = await c.simulateTransaction(tx, { sigVerify: false, replaceRecentBlockhash: true,
-        accounts: { encoding: "base64", addresses: [input, wallet] } });
-      const [account, payer] = r.value.accounts ?? [];
+        accounts: { encoding: "base64", addresses: wsol ? [input, wallet, wsol] : [input, wallet] } });
+      const [account, payer, wrapped] = r.value.accounts ?? [];
       return { err: r.value.err, input: account === null ? null : account ? { data: account.data[0]!, program: account.owner } : undefined,
+        wsolLamports: wrapped === null ? 0n : wrapped && Number.isSafeInteger(wrapped.lamports) ? BigInt(wrapped.lamports) : undefined,
         lamports: payer && Number.isSafeInteger(payer.lamports) ? BigInt(payer.lamports) : undefined };
     },
     async simulate(tx, acct) {

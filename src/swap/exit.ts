@@ -55,9 +55,8 @@ export async function prepareExitSwap(intent: ExitRequest, deps: PrepareDeps) {
     const input = deriveAta(wallet, mint, h.program);
     const pre = BigInt(h.accounts.find(a => a.address === input)?.rawAmount ?? "0");
     if (raw > pre) return refuse("The associated token account cannot fund this amount");
-    if (holdings.some(t => t.mint === WSOL_MINT && t.accounts.some(a => a.address === deriveAta(wallet, WSOL_MINT)))) {
-      return refuse("Unwrap the existing wSOL balance first so exit proceeds can be verified");
-    }
+    const wsolAta = deriveAta(wallet, WSOL_MINT);
+    const fundedWsol = holdings.some(t => t.mint === WSOL_MINT && t.accounts.some(a => a.address === wsolAta));
     const quoted = await deps.jupiter.quote(mint, WSOL_MINT, raw, bps);
     const q = quoted.data;
     if (!q.routePlan?.length) return refuse(noRoute);
@@ -70,7 +69,7 @@ export async function prepareExitSwap(intent: ExitRequest, deps: PrepareDeps) {
     if (!Number.isFinite(impact) || impact < 0) return refuse("Price impact unavailable");
     if (impact > 5) warnings.push(`High price impact: ${Number(impact.toFixed(6))}%`);
     if (impact > 50 && intent.acceptHighImpact !== true) return refuse("Confirm high price impact before preparing this exit");
-    const [sol, wsol] = await Promise.all([deps.rpc.getBalance(wallet), deps.rpc.getBalance(deriveAta(wallet, WSOL_MINT))]);
+    const [sol, wsol] = await Promise.all([deps.rpc.getBalance(wallet), deps.rpc.getBalance(wsolAta)]);
     const need = assessExitNeed(sol, wsol > 0n);
     if (need.message) return refuse(need.message);
     const built = await buildSwap(deps.jupiterBaseUrl ?? JUPITER_BASE_URL, deps.fetch ?? fetch, q, wallet);
@@ -83,7 +82,7 @@ export async function prepareExitSwap(intent: ExitRequest, deps: PrepareDeps) {
     }
     const verification = verifyExitSwap(built.swapTransaction, { wallet, mint, tokenProgram: h.program, inAmount: raw, quotedOut: out, slippageBps: bps }, tables);
     if (!verification.ok) return refuse("Transaction failed verification", verification.problems.join("\n"));
-    const sim = await deps.rpc.simulateExit?.(tx, input, wallet);
+    const sim = await deps.rpc.simulateExit?.(tx, input, wallet, fundedWsol ? wsolAta : undefined);
     if (!sim) return refuse("Exit simulation unavailable");
     if (sim.err) {
       const e = explainSimulationError(sim.err);
@@ -98,7 +97,11 @@ export async function prepareExitSwap(intent: ExitRequest, deps: PrepareDeps) {
       post = data.readBigUInt64LE(64);
     }
     if (pre - post !== raw) return refuse("Simulated input debit differs from requested amount");
-    if (sim.lamports - sol < min - need.feeAllowance) return refuse("Simulated SOL proceeds below minimum");
+    // A pre-existing wrapped balance can be refunded by closeAccount. Exclude that
+    // refund from sale proceeds even when Jupiter unwraps the entire account.
+    if (fundedWsol && sim.wsolLamports === undefined) return refuse("Simulated wrapped SOL account unavailable");
+    const wrappedRefund = fundedWsol && wsol > sim.wsolLamports! ? wsol - sim.wsolLamports! : 0n;
+    if (sim.lamports - sol - wrappedRefund < min - need.feeAllowance) return refuse("Simulated SOL proceeds below minimum");
     const expiresAt = new Date((deps.now?.() ?? new Date()).getTime() + 30000).toISOString();
     const approvalHash = createHash("sha256").update(JSON.stringify([wallet, mint, String(raw), String(min), verification.messageB64, expiresAt])).digest("hex");
     const ledger = new Ledger();
