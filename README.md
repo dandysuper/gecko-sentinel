@@ -93,6 +93,7 @@ CoinGecko is the core data layer (`src/coingecko/`). A typed client handles Pro 
 | Holder-count trend, 7d (Analyst) → `holder_trend` policy rule | `/onchain/networks/solana/tokens/{address}/holders_chart` |
 | Who is winning / still selling (Analyst) | `/onchain/networks/solana/tokens/{address}/top_traders` |
 | Token-level OHLCV: 7d change, max drawdown (Analyst) | `/onchain/networks/solana/tokens/{address}/ohlcv/day` |
+| Wallet token names and symbols | `/onchain/networks/solana/tokens/multi/{addresses}` |
 | SOL/USD reference for the swap-quote deviation check | `/onchain/simple/networks/solana/token_price/{addresses}` |
 
 Set `COINGECKO_PRO_API_KEY` for Pro/Analyst mode (`x-cg-pro-api-key` header). Without a key ApeGuard uses the keyless public onchain API and reports Analyst-only data as data gaps.

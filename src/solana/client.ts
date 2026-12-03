@@ -1,4 +1,5 @@
 import { Connection, PublicKey } from "@solana/web3.js";
+import { TOKEN_PROGRAM, TOKEN_2022_PROGRAM } from "../swap/verify.js";
 import type { Sourced } from "../types.js";
 
 export interface MintAuthorities {
@@ -15,8 +16,25 @@ export interface MintAuthorities {
   program: string;
 }
 
+export interface Holding {
+  mint: string;
+  program: string;
+  accounts: { address: string; rawAmount: string }[];
+  rawAmount: string;
+  decimals: number;
+  uiAmount: string;
+}
+
+export function formatUnits(raw: bigint, decimals: number): string {
+  const digits = raw.toString().padStart(decimals + 1, "0");
+  if (!decimals) return digits;
+  const fraction = digits.slice(-decimals).replace(/0+$/, "");
+  return digits.slice(0, -decimals) + (fraction ? "." + fraction : "");
+}
+
 /** Minimal RPC surface so tests can inject a stub. */
 export interface MintRpc {
+  getParsedTokenAccountsByOwner?: Connection["getParsedTokenAccountsByOwner"];
   getParsedAccountInfo(pk: PublicKey): Promise<{ value: { owner: PublicKey; data: unknown } | null }>;
   /** Optional: batch owner lookup used to recognise pool/vault accounts among holders. */
   getMultipleAccountsInfo?(pks: PublicKey[]): Promise<({ owner: PublicKey } | null)[]>;
@@ -29,6 +47,30 @@ export class SolanaClient {
     rpc?: MintRpc,
   ) {
     this.rpc = rpc ?? (new Connection(rpcUrl, "confirmed") as unknown as MintRpc);
+  }
+
+  async getTokenHoldings(owner: string): Promise<Holding[]> {
+    const holdings = new Map<string, Holding>();
+    if (!this.rpc.getParsedTokenAccountsByOwner) throw new Error("RPC token account lookup unavailable");
+    for (const program of [TOKEN_PROGRAM, TOKEN_2022_PROGRAM]) {
+      const result = await this.rpc.getParsedTokenAccountsByOwner(new PublicKey(owner), { programId: new PublicKey(program) });
+      for (const { pubkey, account } of result.value) {
+        const { mint, tokenAmount, owner: authority } = account.data.parsed.info;
+        if (authority !== owner || account.owner.toBase58() !== program || !isSolanaAddress(mint)
+          || !/^\d+$/.test(tokenAmount.amount) || !Number.isInteger(tokenAmount.decimals)
+          || tokenAmount.decimals < 0 || tokenAmount.decimals > 255) throw new Error("Invalid RPC token account");
+        const raw = BigInt(tokenAmount.amount);
+        if (!raw) continue;
+        const h: Holding = holdings.get(mint) ?? { mint, program, decimals: tokenAmount.decimals, rawAmount: "0", uiAmount: "", accounts: [] };
+        if (h.decimals !== tokenAmount.decimals || h.program !== program) throw new Error("Inconsistent RPC mint information");
+        h.accounts.push({ address: pubkey.toBase58(), rawAmount: raw.toString() });
+        const total = BigInt(h.rawAmount) + raw;
+        h.rawAmount = total.toString();
+        h.uiAmount = formatUnits(total, h.decimals);
+        holdings.set(mint, h);
+      }
+    }
+    return [...holdings.values()];
   }
 
   /** Owning program of each address (null = account does not exist, e.g. a PDA authority). */

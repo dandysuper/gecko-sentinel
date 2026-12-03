@@ -509,3 +509,33 @@ export async function swapQuoteTool(
     return fail(ctx, "swap_quote", e);
   }
 }
+
+export async function walletMarketData(ctx: ToolContext, addresses: string[]) {
+  const names = new Map<string, { name: string; symbol: string }>();
+  const prices = new Map<string, number>();
+  for (let i = 0; i < addresses.length; i += 30) {
+    const batch = addresses.slice(i, i + 30);
+    const result = await ctx.cg.onchainMultiTokens(batch).catch(() => null);
+    if (!result) continue;
+    const rec = recorder(ctx, result, []);
+    for (const [j, { attributes: a }] of result.data.data.entries()) {
+      if (!batch.includes(a.address)) continue;
+      names.set(a.address, { name: a.name, symbol: a.symbol });
+      rec("Token symbol", a.symbol, a.symbol, `data[${j}].attributes.symbol`);
+    }
+  }
+  for (let i = 0; i < addresses.length; i += 100) {
+    const batch = addresses.slice(i, i + 100);
+    const result = await ctx.cg.onchainSimplePrice(batch).catch(() => null);
+    if (!result) continue;
+    const rec = recorder(ctx, result, []);
+    for (const mint of batch) {
+      const raw = result.data.data.attributes.token_prices[mint];
+      const price = num(raw);
+      if (price === null || price < 0 || !String(raw).trim()) continue;
+      prices.set(mint, price);
+      rec("Token price USD", price, String(raw), `data.attributes.token_prices.${mint}`);
+    }
+  }
+  return { prices, names };
+}

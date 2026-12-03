@@ -100,3 +100,5 @@ export function stubRpc(opts: { mintAuthority: string | null | undefined; freeze
     },
   } as never;
 }
+
+export const walletMetadata = { data: [{ attributes: { address: MINT, name: "Fixture token", symbol: "FIX" } }] };

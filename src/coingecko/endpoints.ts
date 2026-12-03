@@ -202,6 +202,10 @@ export class CoinGeckoApi {
     );
   }
 
+  onchainMultiTokens(addresses: string[]): Promise<Sourced<{ data: OnchainToken["data"][] }>> {
+    return this.client.get(`/onchain/networks/${SOLANA}/tokens/multi/${addresses.join(",")}`, {}, "/onchain/networks/{network}/tokens/multi/{addresses}");
+  }
+
   /** Onchain simple price: USD price per token address (comma-separated list). */
   onchainSimplePrice(addresses: string[]): Promise<Sourced<{ data: { attributes: { token_prices: Record<string, string | null> } } }>> {
     return this.client.get(
