@@ -281,9 +281,13 @@
 
   function rawDetail(result) {
     const details = el("details", "raw");
-    details.append(el("summary", "", "Technical detail"), el("pre", "mono small", JSON.stringify(result, null, 2)));
+    // Never dump the unsigned transaction or the full evidence ledger into the page.
+    const view = { status: result.status, approvalHash: result.approvalHash, expiresAt: result.expiresAt, quote: result.quote, detail: result.detail, reasons: result.reasons };
+    details.append(el("summary", "", "Technical detail"), el("pre", "mono small", JSON.stringify(view, (k, v) => (v === undefined || v === null ? undefined : v), 2)));
     return details;
   }
+  const fmtUsd = (v) => v === null || v === undefined ? "unknown" : v >= 1 ? "$" + v.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "$" + Number(v.toPrecision(3));
+  const fmtPct = (v) => (Math.round(Number(v) * 100) / 100).toString() + "%";
 
   function exitControls(card, token, owner) {
     const controls = el("div", "wallet-controls");
@@ -333,14 +337,16 @@
           return;
         }
         const q = j.quote;
-        box.append(el("p", "", `Sell ${q.inUi} for ${q.outSol} SOL · Minimum ${q.minOutSol} SOL · Price impact ${q.priceImpactPct}%`), rawDetail(j));
+        box.append(el("p", "", `Sell ${q.inUi} ${token.symbol || ""} for about ${q.outSol} SOL · minimum ${q.minOutSol} SOL · price impact ${fmtPct(q.priceImpactPct)} · route ${(q.routeLabels || []).join(", ") || "Jupiter"}`), rawDetail(j));
         const expiry = el("p", "small muted");
         const sign = el("button", "btn", "Sign & send in wallet");
-        box.append(expiry, sign);
+        const who = el("p", "small muted", "Simulated OK, unsigned. Connect this wallet (" + owner.slice(0, 4) + "…" + owner.slice(-4) + ") to sign; ApeGuard never signs or sends.");
+        box.append(expiry, sign, who);
         let submitted = false;
         function tick() {
           const remaining = Math.max(0, Math.ceil((Date.parse(j.expiresAt) - Date.now()) / 1000));
           sign.hidden = state.wallet?.address !== owner;
+          who.hidden = !sign.hidden;
           sign.disabled = submitted || !remaining;
           expiry.textContent = remaining ? `Approval expires in ${remaining}s` : "Approval expired. Prepare the exit again.";
           if (!remaining || !sign.isConnected) clearInterval(timer);
@@ -365,9 +371,11 @@
     const card = el("article", "card wallet-token");
     const heading = el("div", "card-h");
     const link = el("a", "", [token.symbol, token.name].filter(Boolean).join(" · ") || token.mint);
-    link.href = "?mint=" + encodeURIComponent(token.mint);
+    link.href = "#check";
+    link.title = "Check " + token.mint;
+    link.addEventListener("click", (e) => { e.preventDefault(); $("mint").value = token.mint; $("form").requestSubmit(); window.scrollTo({ top: 0, behavior: "smooth" }); });
     heading.append(link, el("span", "tagpill " + (token.verdict || "").toLowerCase(), token.verdict || "Skipped · " + token.skipped));
-    card.append(heading, el("p", "", `Amount ${token.amount} · USD value ${token.valueUsd === null ? "unknown" : token.valueUsd.toLocaleString()}`));
+    card.append(heading, el("p", "mono muted", token.mint), el("p", "", `Amount ${token.amount} · Value ${fmtUsd(token.valueUsd)}${token.priceUsd !== null && token.priceUsd !== undefined ? " · price " + fmtUsd(token.priceUsd) : ""}`));
     for (const reason of token.reasons) {
       const row = el("p", "small", reason.text + " ");
       for (const id of reason.factIds) {
@@ -387,15 +395,37 @@
     e.preventDefault();
     const current = ++scanRevision;
     $("scanResults").replaceChildren();
-    $("scanStatus").textContent = "Scanning wallet…";
+    $("scanStatus").textContent = "Scanning wallet: reading token accounts, prices, and checking up to 10 tokens (~20–40 s)…";
+    const btn = $("scanForm").querySelector("button"); btn.disabled = true;
     try {
       const r = await fetch("/api/wallet/scan?" + new URLSearchParams({ owner: $("scanOwner").value.trim() }));
       const scan = await r.json();
       if (current !== scanRevision) return;
       if (!r.ok) throw Error(scan.message);
-      $("scanStatus").textContent = `${scan.owner} · ${scan.solBalance} SOL · ${scan.scanned} scanned · ${scan.skipped} skipped`;
-      for (const t of scan.tokens) $("scanResults").append(holdingCard(t, scan.owner));
+      const checked = scan.tokens.filter((t) => t.verdict);
+      const skipped = scan.tokens.filter((t) => !t.verdict);
+      const count = (v) => checked.filter((t) => t.verdict === v).length;
+      $("scanStatus").textContent = `${scan.owner.slice(0, 4)}…${scan.owner.slice(-4)} · ${scan.solBalance} SOL · ${scan.tokens.length} tokens · checked ${checked.length} (PASS ${count("PASS")} · WARN ${count("WARN")} · BLOCK ${count("BLOCK")}) · not checked ${skipped.length}`;
+      const grid = el("div", "wallet-grid");
+      for (const t of checked) grid.append(holdingCard(t, scan.owner));
+      $("scanResults").append(grid);
+      if (skipped.length) {
+        const d = el("details", "card wallet-skipped");
+        d.append(el("summary", "", `Not checked: ${skipped.length} tokens (dust under $1, or over the per-scan cap)`));
+        const table = el("table"); const head = el("tr");
+        for (const h of ["Token", "Amount", "Value", "Why"]) head.append(el("th", "", h));
+        table.append(head);
+        for (const t of skipped) {
+          const tr = el("tr");
+          tr.append(el("td", "", t.symbol || t.mint.slice(0, 6) + "…"), el("td", "mono", t.amount), el("td", "", fmtUsd(t.valueUsd)), el("td", "muted", t.skipped === "dust" ? "dust" : "cap"));
+          table.append(tr);
+        }
+        const wrap = el("div", "tablewrap"); wrap.append(table); d.append(wrap);
+        $("scanResults").append(d);
+      }
+      if (scan.marketLookupsSkipped) $("scanResults").append(el("p", "small muted", `${scan.marketLookupsSkipped} more token accounts were not priced (lookup cap for very large wallets).`));
     } catch (e) { if (current === scanRevision) $("scanStatus").textContent = e.message; }
+    finally { if (current === scanRevision) btn.disabled = false; }
   };
 
   /* ---------- wiring ---------- */

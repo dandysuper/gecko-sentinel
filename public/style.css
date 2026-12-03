@@ -216,3 +216,12 @@ td a { text-decoration:underline; text-decoration-color:var(--faint); text-under
 .wallet-token p,.wallet-exit p { margin:.65rem 0; }
 .wallet-exit pre { white-space:pre-wrap; overflow-wrap:anywhere; }
 .wallet-token .tagpill.block { color:var(--block); }
+.wallet-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr)); gap:16px; margin-top:12px; }
+.wallet-token .card-h a { font-weight:700; font-size:16px; } .wallet-token .card-h a:hover { text-decoration:underline; text-underline-offset:3px; }
+.wallet-token .mono.muted { font-size:11.5px; margin-top:-.2rem; }
+.wallet-token .tagpill.pass { color:var(--pass); } .wallet-token .tagpill.warn { color:var(--warn); }
+.wallet-skipped { margin-top:16px; } .wallet-skipped summary { cursor:pointer; font-weight:600; color:var(--muted); }
+.wallet-skipped table { margin-top:10px; }
+#scanForm { margin-top:6px; } #scanForm label { width:100%; font-size:13px; color:var(--muted); font-weight:600; }
+.wallet-exit .tagpill.warn { display:block; border-radius:14px; }
+.wallet-skipped .tablewrap { overflow-x:auto; max-height:420px; overflow-y:auto; }
