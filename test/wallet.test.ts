@@ -33,3 +33,13 @@ it("records batch metadata and price evidence", async () => {
   expect(market.prices.get(MINT)).toBe(2);
   expect(ctx.ledger.facts).toHaveLength(2);
 });
+
+import { scanInventory } from "../src/wallet/scan.js";
+import { Ledger } from "../src/ledger.js";
+it("skips dust and capped rows, and isolates a failed analysis", async () => {
+  const tokens = [5, 0.4, null].map((valueUsd, i) => ({ mint: String(i), valueUsd, priceUsd: null, name: null, symbol: null, amount: "1" }));
+  const analyze = vi.fn(async () => { throw new Error("offline"); });
+  const r = await scanInventory({ owner: WALLET, solBalance: "1", evidence: new Ledger(), attribution: "", tokens }, 1, analyze);
+  expect(r.tokens.map(t => [t.verdict, t.skipped])).toEqual([["BLOCK",null],[null,"dust"],[null,"cap"]]);
+  expect(analyze).toHaveBeenCalledTimes(1);
+});

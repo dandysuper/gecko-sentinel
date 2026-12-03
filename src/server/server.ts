@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { timingSafeEqual } from "node:crypto";
+import { walletInventory, scanInventory } from "../wallet/scan.js";
 import { analyzeToken, type AnalyzeResult } from "../agent/analyze.js";
 import { prepareSwap, type SwapRpc } from "../swap/prepare.js";
 import { assessNeed, formatLamportsAsSol, suggestedMaxSol } from "../swap/funds.js";
@@ -37,7 +38,7 @@ export interface ServerDeps {
   publicDir?: string;
   /** Query-string cache-buster baked into HTML/CSS asset URLs. */
   assetVersion?: string;
-  limits?: { analyzePerMin: number; preparePerMin: number; maxInFlight: number; cacheTtlMs: number; maxAmountSol: number; dailyUpstreamCap?: number };
+  limits?: { analyzePerMin: number; preparePerMin: number; maxInFlight: number; cacheTtlMs: number; maxAmountSol: number; maxScan?: number; dailyUpstreamCap?: number };
 }
 
 const DEFAULT_LIMITS = { analyzePerMin: 10, preparePerMin: 4, maxInFlight: 4, cacheTtlMs: 30_000, maxAmountSol: 1, dailyUpstreamCap: 0 };
@@ -318,6 +319,16 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
         wsolAtaExists: need.wsolAtaExists,
         outAtaExists: outAta ? need.outAtaExists : null,
       });
+    }
+
+    if (method === "GET" && u.pathname === "/api/wallet/scan") {
+      limit(req, "wallet-scan", 3);
+      const owner = u.searchParams.get("owner") ?? "";
+      if (!isSolanaAddress(owner)) throw new HttpError(400, "owner must be a valid Solana public key");
+      const inventory = await guarded(() => walletInventory(owner, deps));
+      const configured = limits.maxScan ?? Number(process.env.WALLET_SCAN_MAX ?? 10);
+      const maxScan = Number.isInteger(configured) ? Math.max(0, Math.min(20, configured)) : 10;
+      return send(res, 200, await scanInventory(inventory, maxScan, mint => analyzeCached(mint, undefined, false)));
     }
 
     if (method === "GET" && u.pathname === "/api/analyze") {
