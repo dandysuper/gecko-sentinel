@@ -367,7 +367,7 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
       const mint = mintParam(u);
       const a = await analyzeCached(mint, undefined, false);
       const origin = baseUrl(req);
-      return send(res, 200, { type: "action", icon: origin + "/icon.png", title: `ApeGuard: exit ${a.symbol ?? mint} to SOL`,
+      return send(res, 200, { type: "action", icon: `${origin}/icon.png?v=${deps.assetVersion ?? process.env.ASSET_VERSION ?? "dev"}`, title: `ApeGuard: exit ${a.symbol ?? mint} to SOL`,
         description: `Current policy verdict: ${a.policy.verdict}. Review the simulated exit in your wallet.`, label: "Swap to SOL",
         links: { actions: ["1", "0.5"].map(fraction => ({ type: "transaction", label: fraction === "1" ? "Sell 100%" : "Sell 50%",
           href: `${origin}/api/actions/exit?mint=${mint}&fraction=${fraction}` })) } });

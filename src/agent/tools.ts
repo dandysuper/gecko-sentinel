@@ -510,23 +510,24 @@ export async function swapQuoteTool(
   }
 }
 
-export async function walletMarketData(ctx: ToolContext, addresses: string[]) {
+/** Upper bounds that keep a spam-airdrop wallet from burning the daily CoinGecko budget. */
+export const WALLET_PRICE_LOOKUP_MAX = 300;
+export const WALLET_NAME_LOOKUP_MAX = 60;
+
+/**
+ * Batch prices (100 per call) for up to WALLET_PRICE_LOOKUP_MAX mints, then names/symbols
+ * (30 per call) only for the mints `nameOrder` ranks first (default: priced first, by value).
+ */
+export async function walletMarketData(
+  ctx: ToolContext,
+  addresses: string[],
+  nameOrder?: (prices: Map<string, number>) => string[],
+) {
   const names = new Map<string, { name: string; symbol: string }>();
   const prices = new Map<string, number>();
-  for (let i = 0; i < addresses.length; i += 30) {
-    const batch = addresses.slice(i, i + 30);
-    const result = await ctx.cg.onchainMultiTokens(batch).catch(() => null);
-    if (!Array.isArray(result?.data?.data)) continue;
-    const rec = recorder(ctx, result, []);
-    for (const [j, token] of result.data.data.entries()) {
-      const a = token?.attributes;
-      if (!a || !batch.includes(a.address) || typeof a.name !== "string" || typeof a.symbol !== "string") continue;
-      names.set(a.address, { name: a.name, symbol: a.symbol });
-      rec("Token symbol", a.symbol, a.symbol, `data[${j}].attributes.symbol`);
-    }
-  }
-  for (let i = 0; i < addresses.length; i += 100) {
-    const batch = addresses.slice(i, i + 100);
+  const priceable = addresses.slice(0, WALLET_PRICE_LOOKUP_MAX);
+  for (let i = 0; i < priceable.length; i += 100) {
+    const batch = priceable.slice(i, i + 100);
     const result = await ctx.cg.onchainSimplePrice(batch).catch(() => null);
     if (!result) continue;
     const rec = recorder(ctx, result, []);
@@ -539,5 +540,19 @@ export async function walletMarketData(ctx: ToolContext, addresses: string[]) {
       rec("Token price USD", price, String(raw), `data.attributes.token_prices.${mint}`);
     }
   }
-  return { prices, names };
+  const ordered = (nameOrder ? nameOrder(prices) : [...priceable].sort((a, b) => Number(prices.has(b)) - Number(prices.has(a))));
+  const nameable = ordered.slice(0, WALLET_NAME_LOOKUP_MAX);
+  for (let i = 0; i < nameable.length; i += 30) {
+    const batch = nameable.slice(i, i + 30);
+    const result = await ctx.cg.onchainMultiTokens(batch).catch(() => null);
+    if (!Array.isArray(result?.data?.data)) continue;
+    const rec = recorder(ctx, result, []);
+    for (const [j, token] of result.data.data.entries()) {
+      const a = token?.attributes;
+      if (!a || !batch.includes(a.address) || typeof a.name !== "string" || typeof a.symbol !== "string") continue;
+      names.set(a.address, { name: a.name, symbol: a.symbol });
+      rec("Token symbol", a.symbol, a.symbol, `data[${j}].attributes.symbol`);
+    }
+  }
+  return { prices, names, pricedLookups: priceable.length, namedLookups: nameable.length };
 }

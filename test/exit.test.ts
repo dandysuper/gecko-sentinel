@@ -68,3 +68,12 @@ it("explains Jupiter route lookup failures without returning bytes", async () =>
   deps.jupiter.quote = async () => { throw new JupiterError("COULD_NOT_FIND_ANY_ROUTE", 400); };
   expect(await prepareExitSwap(intent,deps)).toMatchObject({ status: "refused", message: expect.stringMatching(/^No swap route/) });
 });
+
+it("maps Jupiter TOKEN_NOT_TRADABLE to the no-route message and keeps the raw detail", async () => {
+  const { JupiterClient } = await import("../src/jupiter/client.js");
+  const deps = exitDeps();
+  deps.jupiter = new JupiterClient({ fetch: async () => new Response(JSON.stringify({ error: "The token is not tradable", errorCode: "TOKEN_NOT_TRADABLE" }), { status: 400 }) });
+  const r = await prepareExitSwap(intent, deps);
+  expect(r).toMatchObject({ status: "refused", message: expect.stringMatching(/^No swap route found/) });
+  expect(r.status === "refused" && r.detail).toMatch(/TOKEN_NOT_TRADABLE/);
+});

@@ -39,7 +39,7 @@ import { Ledger } from "../src/ledger.js";
 it("skips dust and capped rows, and isolates a failed analysis", async () => {
   const tokens = [5, 0.4, null].map((valueUsd, i) => ({ mint: String(i), valueUsd, priceUsd: null, name: null, symbol: null, amount: "1" }));
   const analyze = vi.fn(async () => { throw new Error("offline"); });
-  const r = await scanInventory({ owner: WALLET, solBalance: "1", evidence: new Ledger(), attribution: "", tokens }, 1, analyze);
+  const r = await scanInventory({ owner: WALLET, solBalance: "1", marketLookupsSkipped: 0, evidence: new Ledger(), attribution: "", tokens }, 1, analyze);
   expect(r.tokens.map(t => [t.verdict, t.skipped])).toEqual([["BLOCK",null],[null,"dust"],[null,"cap"]]);
   expect(analyze).toHaveBeenCalledTimes(1);
 });
@@ -52,4 +52,24 @@ it("keeps unavailable prices unknown when market data is incomplete", async () =
   const market = await walletMarketData(newContext(deps.cg, deps.sol), [MINT]);
   expect(market.prices.size).toBe(0);
   expect(market.names.size).toBe(0);
+});
+
+it("caps CoinGecko lookups for spam-airdrop wallets (prices then names, by value)", async () => {
+  const { WALLET_PRICE_LOOKUP_MAX, WALLET_NAME_LOOKUP_MAX } = await import("../src/agent/tools.js");
+  const { PublicKey } = await import("@solana/web3.js");
+  const mints = Array.from({ length: WALLET_PRICE_LOOKUP_MAX + 50 }, () => PublicKey.unique().toBase58());
+  const priceCalls: number[] = [];
+  const nameCalls: number[] = [];
+  const cg = {
+    onchainSimplePrice: async (batch: string[]) => { priceCalls.push(batch.length); return { data: { data: { attributes: { token_prices: Object.fromEntries(batch.map((m, i) => [m, i === 0 ? "2" : null])) } } }, source: { kind: "coingecko", label: "t", endpoint: "/p", url: "u", fetchedAt: "t" } }; },
+    onchainMultiTokens: async (batch: string[]) => { nameCalls.push(batch.length); return { data: { data: [] }, source: { kind: "coingecko", label: "t", endpoint: "/m", url: "u", fetchedAt: "t" } }; },
+  };
+  const { newContext: nc, walletMarketData: wmd } = await import("../src/agent/tools.js");
+  const r = await wmd(nc(cg as never, {} as never), mints);
+  expect(priceCalls.reduce((a, b) => a + b, 0)).toBe(WALLET_PRICE_LOOKUP_MAX);
+  expect(priceCalls.every(n => n <= 100)).toBe(true);
+  expect(nameCalls.reduce((a, b) => a + b, 0)).toBe(WALLET_NAME_LOOKUP_MAX);
+  expect(nameCalls.every(n => n <= 30)).toBe(true);
+  expect(r.pricedLookups).toBe(WALLET_PRICE_LOOKUP_MAX);
+  expect(r.prices.size).toBe(3); // first mint of each 100-batch has a fixture price
 });

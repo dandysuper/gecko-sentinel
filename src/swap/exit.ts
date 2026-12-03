@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { VersionedTransaction, PublicKey } from "@solana/web3.js";
 import { buildSwap, JupiterError, JUPITER_BASE_URL, WSOL_MINT } from "../jupiter/client.js";
 import { formatUnits, isSolanaAddress } from "../solana/client.js";
-import { assessExitNeed, explainSimulationError, formatLamportsAsSol } from "./funds.js";
+import { BASE_FEE_LAMPORTS, PRIORITY_FEE_PAD_LAMPORTS, assessExitNeed, explainSimulationError, formatLamportsAsSol } from "./funds.js";
 import type { PrepareDeps } from "./prepare.js";
 import { deriveAta, verifyExitSwap } from "./verify.js";
 import { Ledger } from "../ledger.js";
@@ -72,6 +72,8 @@ export async function prepareExitSwap(intent: ExitRequest, deps: PrepareDeps) {
     const [sol, wsol] = await Promise.all([deps.rpc.getBalance(wallet), deps.rpc.getBalance(wsolAta)]);
     const need = assessExitNeed(sol, wsol > 0n);
     if (need.message) return refuse(need.message);
+    const feeOnly = BASE_FEE_LAMPORTS + PRIORITY_FEE_PAD_LAMPORTS;
+    if (out < feeOnly) warnings.push(`Quoted proceeds (${formatLamportsAsSol(out)} SOL) are below the estimated network fee (about ${formatLamportsAsSol(feeOnly)} SOL): this exit costs more SOL than it returns.`);
     const built = await buildSwap(deps.jupiterBaseUrl ?? JUPITER_BASE_URL, deps.fetch ?? fetch, q, wallet);
     const tx = VersionedTransaction.deserialize(Buffer.from(built.swapTransaction, "base64"));
     const tables = [];
@@ -115,7 +117,9 @@ export async function prepareExitSwap(intent: ExitRequest, deps: PrepareDeps) {
     }
     return { status: "prepared" as const, unsignedTransaction: built.swapTransaction, approvalHash, expiresAt, quote, warnings, evidence: ledger };
   } catch (e) {
-    if (e instanceof JupiterError && e.status >= 400 && e.status < 500 && /no.route|could.not.find.any.route|route.not.found/i.test(e.message)) return refuse(noRoute);
-    return refuse(e instanceof Error && ["Invalid decimal amount", "Too many decimal places"].includes(e.message) ? e.message : "Exit data unavailable");
+    if (e instanceof JupiterError && e.status >= 400 && e.status < 500 && /no.route|could.not.find.any.route|route.not.found|not.tradable|NO_ROUTES_FOUND|COULD_NOT_FIND_ANY_ROUTE/i.test(e.message)) return refuse(noRoute, e.message.slice(0, 300));
+    if (e instanceof Error && ["Invalid decimal amount", "Too many decimal places"].includes(e.message)) return refuse(e.message);
+    const detail = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+    return refuse("Exit data unavailable (RPC, Jupiter or simulation error). No transaction was built.", detail);
   }
 }

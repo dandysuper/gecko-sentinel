@@ -8,7 +8,10 @@ export async function walletInventory(owner: string, deps: ServerDeps) {
   const ctx = newContext(deps.cg, deps.sol, deps.now);
   const [all, balance] = await Promise.all([deps.sol.getTokenHoldings(owner), deps.rpc.getBalance(owner)]);
   const holdings = all.filter(h => h.mint !== WSOL_MINT);
-  const market = await walletMarketData(ctx, holdings.map(h => h.mint));
+  const amountOf = new Map(holdings.map(h => [h.mint, Number(h.uiAmount)]));
+  const market = await walletMarketData(ctx, holdings.map(h => h.mint), prices =>
+    [...prices.keys()].sort((a, b) => prices.get(b)! * (amountOf.get(b) ?? 0) - prices.get(a)! * (amountOf.get(a) ?? 0))
+      .concat(holdings.map(h => h.mint).filter(m => !prices.has(m))));
   function source(endpoint: string) {
     return ctx.ledger.addSource({ kind: "solana-rpc", endpoint, label: endpoint, url: `solana-rpc:${endpoint}/${owner}`,
       fetchedAt: (deps.now?.() ?? new Date()).toISOString() }).id;
@@ -29,7 +32,8 @@ export async function walletInventory(owner: string, deps: ServerDeps) {
     const name = market.names.get(h.mint);
     return { mint: h.mint, symbol: name?.symbol ?? null, name: name?.name ?? null, amount: h.uiAmount, priceUsd, valueUsd };
   }).sort((a,b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1) || a.mint.localeCompare(b.mint));
-  return { owner, solBalance, tokens, evidence: ctx.ledger, attribution: "CoinGecko / GeckoTerminal / Solana RPC / Jupiter" };
+  const marketLookupsSkipped = Math.max(0, holdings.length - market.pricedLookups);
+  return { owner, solBalance, tokens, marketLookupsSkipped, evidence: ctx.ledger, attribution: "CoinGecko / GeckoTerminal / Solana RPC / Jupiter" };
 }
 
 export async function scanInventory(inventory: Awaited<ReturnType<typeof walletInventory>>, maxScan: number, analyze: (mint: string) => Promise<AnalyzeResult>) {
