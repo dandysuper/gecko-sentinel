@@ -46,7 +46,10 @@ export async function scanInventory(inventory: Awaited<ReturnType<typeof walletI
       try {
         const a = await analyze(t.mint);
         t.verdict = a.policy.verdict;
-        t.reasons = a.policy.rules.filter(r => r.status !== "pass").slice(0,3).map(({ text, factIds }) => ({ text, factIds }));
+        const priority = { block: 0, missing: 1, warn: 2, pending: 3, pass: 4 };
+        t.reasons = a.policy.rules.filter(r => r.status !== "pass")
+          .sort((a, b) => priority[a.status] - priority[b.status])
+          .slice(0, 3).map(({ text, factIds }) => ({ text, factIds }));
         t.facts = a.ledger.facts.filter(f => t.reasons.some(r => r.factIds.includes(f.id)));
         t.sources = a.ledger.sources.filter(s => t.facts.some(f => f.sourceId === s.id));
       } catch {

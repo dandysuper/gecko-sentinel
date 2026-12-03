@@ -43,3 +43,13 @@ it("skips dust and capped rows, and isolates a failed analysis", async () => {
   expect(r.tokens.map(t => [t.verdict, t.skipped])).toEqual([["BLOCK",null],[null,"dust"],[null,"cap"]]);
   expect(analyze).toHaveBeenCalledTimes(1);
 });
+
+it("keeps unavailable prices unknown when market data is incomplete", async () => {
+  const { deps } = setup({ override: {
+    [`/onchain/networks/solana/tokens/multi/${MINT}`]: { data: null },
+    [`/onchain/simple/networks/solana/token_price/${MINT}`]: { data: {} }
+  } });
+  const market = await walletMarketData(newContext(deps.cg, deps.sol), [MINT]);
+  expect(market.prices.size).toBe(0);
+  expect(market.names.size).toBe(0);
+});
