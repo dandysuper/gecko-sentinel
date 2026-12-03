@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { timingSafeEqual } from "node:crypto";
 import { walletInventory, scanInventory } from "../wallet/scan.js";
 import { analyzeToken, type AnalyzeResult } from "../agent/analyze.js";
+import { prepareExitSwap } from "../swap/exit.js";
 import { prepareSwap, type SwapRpc } from "../swap/prepare.js";
 import { assessNeed, formatLamportsAsSol, suggestedMaxSol } from "../swap/funds.js";
 import { deriveAta } from "../swap/verify.js";
@@ -358,6 +359,38 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
         analysis: project(out.analysis),
         note: "Unsigned. Only your wallet signs and sends.",
       });
+    }
+
+    const exitAction = u.pathname === "/api/actions/exit";
+    if (exitAction && method === "GET") {
+      limit(req, "analyze", limits.analyzePerMin);
+      const mint = mintParam(u);
+      const a = await analyzeCached(mint, undefined, false);
+      const origin = baseUrl(req);
+      return send(res, 200, { type: "action", icon: origin + "/icon.png", title: `ApeGuard: exit ${a.symbol ?? mint} to SOL`,
+        description: `Current policy verdict: ${a.policy.verdict}. Review the simulated exit in your wallet.`, label: "Swap to SOL",
+        links: { actions: ["1", "0.5"].map(fraction => ({ type: "transaction", label: fraction === "1" ? "Sell 100%" : "Sell 50%",
+          href: `${origin}/api/actions/exit?mint=${mint}&fraction=${fraction}` })) } });
+    }
+    if (method === "POST" && (exitAction || u.pathname === "/api/swap/exit")) {
+      limit(req, "prepare", limits.preparePerMin);
+      const body = await readJson(req);
+      const allowed = exitAction ? ["account"] : ["mint", "account", "fraction", "amount", "slippageBps", "acceptHighImpact"];
+      const unknown = Object.keys(body).find(k => !allowed.includes(k));
+      if (unknown) throw new HttpError(400, `Unknown field: ${unknown}`);
+      const mint = exitAction ? mintParam(u) : body.mint;
+      const wallet = body.account;
+      if (typeof mint !== "string" || !isSolanaAddress(mint) || typeof wallet !== "string" || !isSolanaAddress(wallet)) throw new HttpError(400, "Invalid mint or account");
+      const fraction = exitAction ? u.searchParams.get("fraction") ?? undefined : body.fraction;
+      const { amount, slippageBps, acceptHighImpact } = body;
+      if ((fraction !== undefined && typeof fraction !== "string") || (amount !== undefined && typeof amount !== "string")
+        || (slippageBps !== undefined && typeof slippageBps !== "number") || (acceptHighImpact !== undefined && typeof acceptHighImpact !== "boolean")) throw new HttpError(400, "Invalid exit field type");
+      const out = await guarded(() => prepareExitSwap({ wallet, mint, amount, fraction, slippageBps, acceptHighImpact }, deps));
+      if (out.status === "refused") return send(res, 422, out);
+      if (exitAction) return send(res, 200, { type: "transaction", transaction: out.unsignedTransaction,
+        message: `Sell ${out.quote.inUi} for at least ${out.quote.minOutSol} SOL. ${out.warnings.join(" ")}` });
+      const hit = cache.get(`${mint}||`);
+      return send(res, 200, { ...out, verdict: hit && nowMs() - hit.at < limits.cacheTtlMs ? hit.value.policy.verdict : null });
     }
 
     if (u.pathname === "/api/actions/swap") {
