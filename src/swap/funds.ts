@@ -135,3 +135,11 @@ export function explainSimulationError(err: unknown): SimExplanation {
     raw,
   };
 }
+
+export function assessExitNeed(balanceLamports: bigint, wsolAtaExists: boolean) {
+  const feeAllowance = BASE_FEE_LAMPORTS + PRIORITY_FEE_PAD_LAMPORTS + (wsolAtaExists ? 0n : TOKEN_ACCOUNT_RENT_LAMPORTS);
+  const message = balanceLamports < feeAllowance
+    ? `Not enough SOL for fees: wallet has ${formatLamportsAsSol(balanceLamports)} SOL, this exit swap needs about ${formatLamportsAsSol(feeAllowance)} SOL for network fees and temporary account rent. Top up a little SOL first.`
+    : null;
+  return { feeAllowance, message };
+}

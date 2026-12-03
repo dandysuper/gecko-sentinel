@@ -16,6 +16,9 @@ export interface SwapRpc {
   getBalance(address: string): Promise<bigint>;
   /** Raw token balance of an SPL token account (0n if it does not exist). */
   getTokenBalance(account: string): Promise<bigint>;
+  simulateExit?(tx: VersionedTransaction, input: string, wallet: string): Promise<{
+    err: unknown; input?: { data: string; program: string } | null; lamports?: bigint;
+  }>;
   simulate(tx: VersionedTransaction, accountToReturn: string): Promise<{ err: unknown; unitsConsumed?: number; accountDataB64?: string | null }>;
 }
 
@@ -34,6 +37,13 @@ export function web3SwapRpc(url: string): SwapRpc {
       } catch {
         return 0n;
       }
+    },
+    async simulateExit(tx, input, wallet) {
+      const r = await c.simulateTransaction(tx, { sigVerify: false, replaceRecentBlockhash: true,
+        accounts: { encoding: "base64", addresses: [input, wallet] } });
+      const [account, payer] = r.value.accounts ?? [];
+      return { err: r.value.err, input: account === null ? null : account ? { data: account.data[0]!, program: account.owner } : undefined,
+        lamports: payer && Number.isSafeInteger(payer.lamports) ? BigInt(payer.lamports) : undefined };
     },
     async simulate(tx, acct) {
       // sigVerify:false => nothing is signed; replaceRecentBlockhash avoids stale-hash false negatives.

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { WSOL_MINT } from "../jupiter/client.js";
 import { PublicKey, VersionedTransaction, type AddressLookupTableAccount } from "@solana/web3.js";
 
 export const JUPITER_V6_PROGRAM = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
@@ -37,6 +39,27 @@ export interface VerifyResult {
  * to the user's own wSOL account, syncNative, the Jupiter route, and closing the user's wSOL account back to the user.
  */
 export function verifyUnsignedSwap(txB64: string, intent: TxIntent, lookupTables: AddressLookupTableAccount[] = []): VerifyResult {
+  return verifyTransaction(txB64, intent, lookupTables);
+}
+
+interface ExitIntent {
+  wallet: string;
+  mint: string;
+  tokenProgram: string;
+  inAmount: bigint;
+  quotedOut?: bigint;
+  slippageBps?: number;
+}
+
+export function verifyExitSwap(txB64: string, intent: ExitIntent, lookupTables: AddressLookupTableAccount[] = []): VerifyResult {
+  return verifyTransaction(txB64, intent, lookupTables);
+}
+
+const exitRoutes = ["route", "shared_accounts_route"].map(name =>
+  createHash("sha256").update("global:" + name).digest().subarray(0, 8));
+
+function verifyTransaction(txB64: string, intent: ExitIntent | TxIntent, lookupTables: AddressLookupTableAccount[]): VerifyResult {
+  const exit = "inAmount" in intent;
   const problems: string[] = [];
   let tx: VersionedTransaction;
   try {
@@ -58,8 +81,8 @@ export function verifyUnsignedSwap(txB64: string, intent: TxIntent, lookupTables
     problems.push("address lookup tables could not be resolved");
     return { ok: false, problems };
   }
-  const userWsol = deriveAta(intent.wallet, intent.wsolMint);
-  const userOut = deriveAta(intent.wallet, intent.mint);
+  const userWsol = deriveAta(intent.wallet, exit ? WSOL_MINT : intent.wsolMint);
+  const userOut = deriveAta(intent.wallet, intent.mint, exit ? intent.tokenProgram : TOKEN_PROGRAM);
   let sawJupiter = false;
   let ataCreations = 0;
   msg.compiledInstructions.forEach((ix, n) => {
@@ -81,20 +104,27 @@ export function verifyUnsignedSwap(txB64: string, intent: TxIntent, lookupTables
         break;
       }
       case SYSTEM_PROGRAM: {
+        if (exit) { bad("System instructions are forbidden on exit"); break; }
         const kind = d.length >= 4 ? d.readUInt32LE(0) : -1;
         if (kind !== 2 || d.length !== 12) bad("only a SOL wrap transfer is allowed from System Program");
         else if (acc[0] !== intent.wallet || acc[1] !== userWsol) bad("SOL transfer must go from the user to the user's own wSOL account");
         else if (d.readBigUInt64LE(4) !== intent.lamportsIn) bad("SOL transfer amount differs from the approved amount");
         break;
       }
+      case TOKEN_2022_PROGRAM:
       case TOKEN_PROGRAM: {
+        if ((!exit && prog !== TOKEN_PROGRAM) || (exit && d.length !== 1)) { bad("unsupported token instruction"); break; }
         const t = d[0];
         if (t === 17 && acc[0] === userWsol) break; // syncNative
-        if (t === 9 && acc[0] === userWsol && acc[1] === intent.wallet && acc[2] === intent.wallet) break; // closeAccount -> user
+        if (t === 9 && (acc[0] === userWsol || (exit && acc[0] === userOut)) && acc[1] === intent.wallet && acc[2] === intent.wallet) break; // closeAccount -> user
         bad(`token instruction ${t} is not allowed (approve/transfer/authority changes are rejected)`);
         break;
       }
       case JUPITER_V6_PROGRAM:
+        if (exit && (sawJupiter || d.length < 27 || !exitRoutes.some(prefix => prefix.equals(d.subarray(0,8)))
+          || d.readBigUInt64LE(d.length - 19) !== intent.inAmount || (intent.quotedOut !== undefined && d.readBigUInt64LE(d.length - 11) !== intent.quotedOut)
+          || (intent.slippageBps !== undefined && d.readUInt16LE(d.length - 3) !== intent.slippageBps)
+          || !acc.includes(userOut))) bad("unexpected Jupiter exit route or input amount");
         sawJupiter = true;
         break;
       default:
