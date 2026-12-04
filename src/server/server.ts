@@ -79,6 +79,7 @@ const STATIC: Record<string, [string, string, string?]> = {
   "/blink.html": ["blink.html", "text/html; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/theme.js": ["theme.js", "text/javascript; charset=utf-8"],
+  "/nav.js": ["nav.js", "text/javascript; charset=utf-8"],
   "/blink.js": ["blink.js", "text/javascript; charset=utf-8"],
   "/style.css": ["style.css", "text/css; charset=utf-8"],
   "/blink.css": ["blink.css", "text/css; charset=utf-8"],

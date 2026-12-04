@@ -36,8 +36,11 @@
 
   <header class="nav" id="nav">
     <a class="seal" href="#check" aria-label="ApeGuard home"><img src="/icon.png?v=__ASSET_V__" alt="" width="30" height="30" /></a>
-    <nav class="pill links" aria-label="Sections">
-      <a href="#check">Check</a><span class="sep"></span><a href="#agent">Agent</a><span class="sep"></span><a href="#wallet">Wallet</a><span class="sep"></span><a href="#discover">Discover</a><span class="sep"></span><a href="#watchlist">Watchlist</a><span class="sep"></span><a href="#how">How it works</a><span class="sep"></span><a href="#blink">Blink</a><span class="sep"></span><a href="#data">Data</a>
+    <button id="navMenuBtn" class="nav-toggle" type="button" aria-label="Toggle section navigation" aria-expanded="false" aria-controls="navLinks">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <nav id="navLinks" class="pill links" aria-label="Sections">
+      <a href="#check">Check</a><span class="sep" aria-hidden="true"></span><a href="#agent">Agent</a><span class="sep" aria-hidden="true"></span><a href="#wallet">Wallet</a><span class="sep" aria-hidden="true"></span><a href="#discover">Discover</a><span class="sep" aria-hidden="true"></span><a href="#watchlist">Watchlist</a><span class="sep" aria-hidden="true"></span><a href="#how">How it works</a><span class="sep" aria-hidden="true"></span><a href="#blink">Blink</a><span class="sep" aria-hidden="true"></span><a href="#data">Data</a>
     </nav>
     <div class="pill wallet">
       <span id="walletAddr" class="addr"></span>
@@ -57,7 +60,7 @@
         </picture>
       </div>
       <h1 class="wordmark" aria-label="ApeGuard"><span class="ch" aria-hidden="true"><span>A</span></span><span class="ch" aria-hidden="true"><span>p</span></span><span class="ch" aria-hidden="true"><span>e</span></span><span class="ch" aria-hidden="true"><span>G</span></span><span class="ch" aria-hidden="true"><span>u</span></span><span class="ch" aria-hidden="true"><span>a</span></span><span class="ch" aria-hidden="true"><span>r</span></span><span class="ch" aria-hidden="true"><span>d</span></span></h1>
-      <p class="lead a-up d1">Paste a Solana token. Get a <b>sourced verdict</b> before you buy. An AI risk agent that checks your policy against CoinGecko onchain data and Solana RPC &mdash; and only prepares a swap if every rule passes.</p>
+      <p class="lead a-up d1">Paste a Solana mint or <b>ask the risk agent</b>. Every figure cites CoinGecko onchain data and Solana RPC, deterministic policy rules decide <b>PASS / WARN / BLOCK</b>, and buys only prepare unsigned if every rule passes.</p>
 
       <form id="form" class="finder a-up d2" autocomplete="off">
         <input id="mint" aria-label="Token mint address" placeholder="Token mint address, e.g. 9BB6NFEc…pump" spellcheck="false" required />
@@ -70,7 +73,10 @@
         <span id="walletSol" class="wallet-sol" hidden></span>
       </div>
       <div id="status" class="status" role="status" hidden></div>
-      <a class="ghost-link a-up d4" href="#how">How it works <span class="arr">&darr;</span></a>
+      <div class="hero-links a-up d4">
+        <a class="ghost-link" href="#agent">Ask the agent <span class="arr">&darr;</span></a>
+        <a class="ghost-link" href="#how">How it works <span class="arr">&darr;</span></a>
+      </div>
     </section>
 
     <section id="result" class="result" hidden>
@@ -156,12 +162,11 @@
 
     <section id="how" class="section">
       <h2 class="h2 rv">How it works</h2>
-      <p class="sub rv">An agent that reads, a policy that decides, and a wallet that signs. ApeGuard never holds a key.</p>
+      <p class="sub rv">Agent gathers cited evidence, Policy decides deterministically, and your Wallet signs verified swaps. ApeGuard never holds a key.</p>
       <ol class="steps">
-        <li class="step rv"><span class="ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></span><span class="n">01</span><h3>Gather data</h3><p>Pool, holder, trader and OHLCV data from the CoinGecko onchain API (GeckoTerminal), plus mint and freeze authority read straight from Solana RPC.</p></li>
-        <li class="step rv"><span class="ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.6-8 9-4.8-1.4-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span class="n">02</span><h3>Apply your policy</h3><p>Deterministic rules: authorities revoked, top-10 holder share, liquidity, GeckoTerminal score, pool age, price deviation. Missing data is a BLOCK, never a pass.</p></li>
-        <li class="step rv"><span class="ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg></span><span class="n">03</span><h3>Quote and verify</h3><p>A Jupiter quote gives the implied price, compared with the onchain price. On PASS an unsigned swap is built, checked against a strict instruction allowlist and simulated.</p></li>
-        <li class="step rv"><span class="ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12.5h2M3 10h18"/></svg></span><span class="n">04</span><h3>You sign</h3><p>Your wallet checks the fee payer and signs. Capped at 1 SOL per swap. ApeGuard has no private key and no send path.</p></li>
+        <li class="step rv"><span class="ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></span><span class="n">01</span><h3>Agent</h3><p>Check a mint, chat with the tool-calling risk agent, scan your wallet, or screen trending and new pools. CoinGecko onchain APIs and Solana RPC facts enter a per-turn evidence ledger with <code>[F#]</code> citations &mdash; uncited figures are dropped.</p></li>
+        <li class="step rv"><span class="ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 7.6-8 9-4.8-1.4-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span class="n">02</span><h3>Policy</h3><p>Deterministic rules decide <b>PASS</b>, <b>WARN</b>, or <b>BLOCK</b>: on-chain mint and freeze authorities, honeypot check, top-10 concentration (AMM pools excluded), liquidity, GeckoTerminal score, pool age, holder trend, and Jupiter quote deviation. Missing data blocks by default.</p></li>
+        <li class="step rv"><span class="ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12.5h2M3 10h18"/></svg></span><span class="n">03</span><h3>Wallet</h3><p>Buys (PASS-gated, &le; 1 SOL) and simulated exits to SOL on WARN/BLOCK holdings are built unsigned via Jupiter, checked against a strict instruction allowlist, simulated on-chain, and bound to a 30 s approval hash. Only your wallet signs and sends.</p></li>
       </ol>
     </section>
 
@@ -169,21 +174,68 @@
       <div class="card blink">
         <div class="blink-t">
           <h2 class="h2 rv">Share it as a Blink</h2>
-          <p class="sub">The same policy and the same gate, as a Solana Action: a link that unfurls into a checked buy button. Preview it here with the official Dialect Blinks SDK (dial.to is currently paused), or share the Action URL with a wallet.</p>
+          <p class="sub">The same deterministic policy and swap gate, published as Solana Actions (<code>/actions.json</code>): checked buy links (<code>/api/actions/swap</code>) and simulated exit links (<code>/api/actions/exit</code>). Preview the card locally with the official Dialect Blinks SDK (dial.to is currently paused) or share the Action URL with a wallet.</p>
         </div>
         <div class="blink-b">
           <div class="finder slim"><input id="blinkUrl" class="mono" readonly placeholder="Check a token to get its Blink URL" aria-label="Blink URL" /><button id="copyBlink" class="btn ghost" type="button"><span>Copy</span></button></div>
-          <div class="blink-links small"><a id="previewBlink" href="/blink">Preview the Blink card</a><a id="inspectBtn" href="https://dial.to/" target="_blank" rel="noopener">Dialect inspector (dial.to is paused) &nearr;</a><span class="muted">GET returns the verdict as metadata; POST returns the PASS-gated unsigned transaction.</span></div>
+          <div class="blink-links small"><a id="previewBlink" href="/blink">Preview the Blink card</a><a id="inspectBtn" href="https://dial.to/" target="_blank" rel="noopener">Dialect inspector (dial.to is paused) &nearr;</a><span class="muted">GET returns the verdict as metadata; POST re-checks policy and returns the verified unsigned transaction.</span></div>
         </div>
       </div>
     </section>
 
     <section id="data" class="section">
       <h2 class="h2 rv">Data &amp; attribution</h2>
+      <p class="sub rv">Every figure in ApeGuard traces back to a credential-free source endpoint and JSON path. Market data by CoinGecko API &amp; GeckoTerminal.</p>
       <div class="grid3">
-        <a class="card src rv" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener"><h3>CoinGecko API</h3><p>Onchain pools, tokens, holders, traders and OHLCV. Pro (Analyst) endpoints, with the keyless GeckoTerminal API as fallback.</p><span class="ghost-link">coingecko.com/en/api <span class="arr">&rarr;</span></span></a>
-        <a class="card src rv" href="https://www.geckoterminal.com" target="_blank" rel="noopener"><h3>GeckoTerminal</h3><p>Pool pages and the GeckoTerminal score used by the policy. Every evidence row links to the exact endpoint it came from.</p><span class="ghost-link">geckoterminal.com <span class="arr">&rarr;</span></span></a>
-        <a class="card src rv" href="https://jup.ag" target="_blank" rel="noopener"><h3>Solana RPC &amp; Jupiter</h3><p>Authorities and account owners read from Solana RPC. Quotes and unsigned swap transactions from Jupiter.</p><span class="ghost-link">jup.ag <span class="arr">&rarr;</span></span></a>
+        <a class="card src rv" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener"><h3>CoinGecko API</h3><p>Onchain tokens, pools, trending/new pools, multi-token batch pricing, holders, top traders, OHLCV, and market comparables. Pro (Analyst) endpoints with keyless GeckoTerminal fallback.</p><span class="ghost-link">coingecko.com/en/api <span class="arr">&rarr;</span></span></a>
+        <a class="card src rv" href="https://www.geckoterminal.com" target="_blank" rel="noopener"><h3>GeckoTerminal</h3><p>Pool metadata and the GeckoTerminal trust score used by the deterministic policy engine. Every evidence row links to the exact endpoint it came from.</p><span class="ghost-link">geckoterminal.com <span class="arr">&rarr;</span></span></a>
+        <a class="card src rv" href="https://jup.ag" target="_blank" rel="noopener"><h3>Solana RPC &amp; Jupiter</h3><p>Mint/freeze authorities, holder program owners, SPL/Token-2022 balances, ALT resolution, and simulation via Solana RPC; quotes and unsigned v0 swaps via Jupiter.</p><span class="ghost-link">jup.ag <span class="arr">&rarr;</span></span></a>
+      </div>
+
+      <div class="card endpoints-card rv">
+        <div class="card-h">
+          <h3>CoinGecko API endpoints used</h3>
+          <span class="tagpill">network: solana &middot; x-cg-pro-api-key header only</span>
+        </div>
+        <div class="endpoints-grid">
+          <div class="ep-group">
+            <h4>Onchain tokens &amp; pools</h4>
+            <ul class="ep-list">
+              <li><code class="mono">/onchain/networks/solana/tokens/{address}</code><span>Price, market cap, FDV, 24h volume, reserve</span></li>
+              <li><code class="mono">/onchain/networks/solana/tokens/{address}/info</code><span>GT score, honeypot &amp; authority flags, holder distribution</span></li>
+              <li><code class="mono">/onchain/networks/solana/tokens/{address}/pools</code><span>DEX pools, liquidity, 24h trades, pool age</span></li>
+              <li><code class="mono">/onchain/networks/solana/trending_pools</code><span>Discover trending Solana pools &amp; Agent feed</span></li>
+              <li><code class="mono">/onchain/networks/solana/new_pools</code><span>Discover new Solana pools &amp; Scout fallback</span></li>
+            </ul>
+          </div>
+          <div class="ep-group">
+            <h4>Analyst deep risk &amp; discovery</h4>
+            <ul class="ep-list">
+              <li><code class="mono">/onchain/networks/solana/tokens/{address}/top_holders</code><span>Top-25 holder shares (AMM pools excluded)</span></li>
+              <li><code class="mono">/onchain/networks/solana/tokens/{address}/holders_chart</code><span>7d / 30d holder-count trend</span></li>
+              <li><code class="mono">/onchain/networks/solana/tokens/{address}/top_traders</code><span>Top traders realized PnL &amp; net-seller ratio</span></li>
+              <li><code class="mono">/onchain/networks/solana/tokens/{address}/ohlcv/{timeframe}</code><span>Token OHLCV, 7d change, max drawdown</span></li>
+              <li><code class="mono">/onchain/pools/megafilter</code><span>Vetted daily new-pool scout filter</span></li>
+            </ul>
+          </div>
+          <div class="ep-group">
+            <h4>Wallet batching &amp; price reference</h4>
+            <ul class="ep-list">
+              <li><code class="mono">/onchain/simple/networks/solana/token_price/{addresses}</code><span>Batch wallet USD prices (100/call) &amp; SOL/USD reference</span></li>
+              <li><code class="mono">/onchain/networks/solana/tokens/multi/{addresses}</code><span>Batch token names &amp; symbols (30/call)</span></li>
+            </ul>
+          </div>
+          <div class="ep-group">
+            <h4>Market lookup &amp; comparables</h4>
+            <ul class="ep-list">
+              <li><code class="mono">/search</code><span>Resolve ticker or name to CoinGecko coin ID</span></li>
+              <li><code class="mono">/coins/{id}</code><span>Solana contract lookup (<code>platforms.solana</code>) &amp; categories</span></li>
+              <li><code class="mono">/coins/{id}/market_chart</code><span>30-day price history, high/low, average volume</span></li>
+              <li><code class="mono">/coins/categories</code> &middot; <code class="mono">/coins/markets</code><span>Category peer comparables by market cap</span></li>
+            </ul>
+          </div>
+        </div>
+        <p class="attr small muted">Market data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a> &amp; <a href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a>. Budget controls: serial pacing, 30 s analysis cache, 120 s Discover cache, batch limits (300 priced / 60 named per wallet), and global <code>DAILY_UPSTREAM_CAP</code>.</p>
       </div>
     </section>
   </main>
@@ -201,5 +253,6 @@
   <script src="/discover.js?v=__ASSET_V__"></script>
   <script src="/watchlist.js?v=__ASSET_V__"></script>
   <script src="/portfolio.js?v=__ASSET_V__"></script>
+  <script src="/nav.js?v=__ASSET_V__"></script>
 </body>
 </html>
