@@ -33,11 +33,32 @@ export interface RunChatOptions {
   timeoutMs?: number;
   /** Optional external abort signal (e.g. client disconnect). */
   signal?: AbortSignal;
+  /** Backoff delays for LLM 429/5xx retries (default [1500, 4000]). */
+  retryDelaysMs?: number[];
 }
 
 export interface RunChatResult {
   steps: number;
   ledger: Ledger;
+}
+
+/** LLM error that is worth retrying: provider rate limit / concurrency (429) or transient 5xx. */
+export const isRetryableLlmError = (e: unknown) => /^LLM (429|5\d\d)\b/.test(e instanceof Error ? e.message : String(e));
+
+/** Retry an LLM call on 429/5xx with short backoff; abort-aware. Final failure gets a plain message (no upstream body). */
+export async function chatWithRetry<T>(fn: () => Promise<T>, signal: AbortSignal, delays: number[] = [1500, 4000]): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (signal.aborted || !isRetryableLlmError(e)) throw e;
+      if (attempt >= delays.length) throw new Error("The language model provider is busy (rate-limited). Please try again in a moment.");
+      await new Promise<void>((ok) => {
+        const t = setTimeout(ok, delays[attempt]);
+        signal.addEventListener("abort", () => { clearTimeout(t); ok(); }, { once: true });
+      });
+    }
+  }
 }
 
 export const DEFAULT_MAX_STEPS = 6;
@@ -145,7 +166,7 @@ export async function runChatAgent(opts: RunChatOptions): Promise<RunChatResult>
       if (ac.signal.aborted) throw ac.signal.reason ?? new Error("Aborted");
       rounds = step;
 
-      const reply = await opts.llm.chat(history, CHAT_TOOL_SCHEMAS, { signal: ac.signal });
+      const reply = await chatWithRetry(() => opts.llm.chat(history, CHAT_TOOL_SCHEMAS, { signal: ac.signal }), ac.signal, opts.retryDelaysMs);
       if (ac.signal.aborted) throw ac.signal.reason ?? new Error("Aborted");
 
       const calls = reply.tool_calls;
