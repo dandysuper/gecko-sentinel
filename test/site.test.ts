@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import vm from "node:vm";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { startServer } from "../src/server/server.js";
@@ -116,11 +117,11 @@ describe("site HTML, CSP, navigation & attribution", () => {
   });
 });
 
-describe("nav.js static delivery & safety", () => {
-  it("uses IntersectionObserver, avoids innerHTML, and is served on GET/HEAD /nav.js", async () => {
+describe("nav.js static delivery, CSP safety & behavior", () => {
+  it("uses IntersectionObserver, adheres to strict CSP, and is served on GET/HEAD /nav.js", async () => {
     const navJs = read("public/nav.js");
     expect(navJs).toContain("IntersectionObserver");
-    expect(navJs).not.toContain("innerHTML");
+    expect(navJs).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|setAttribute\(\s*["']style["']|\.style\./);
 
     const { deps } = setup();
     const server = await startServer({ ...deps, publicBaseUrl: "https://apeguard.test" }, 0);
@@ -142,6 +143,192 @@ describe("nav.js static delivery & safety", () => {
     } finally {
       server.close();
     }
+  });
+
+  it("handles mobile dropdown, Wallet tabs + #watchlist hash, and About <details> hash anchors", () => {
+    const navJs = read("public/nav.js");
+
+    type Listener = (ev: Record<string, unknown>) => void;
+    class NodeStub {
+      tagName: string;
+      id = "";
+      hidden = false;
+      open = false;
+      textContent = "";
+      focused = false;
+      scrolled = false;
+      order = 0;
+      classes = new Set<string>();
+      attrs = new Map<string, string>();
+      children: NodeStub[] = [];
+      listeners = new Map<string, Listener[]>();
+      classList = {
+        toggle: (cls: string, force?: boolean) => {
+          const next = force === undefined ? !this.classes.has(cls) : Boolean(force);
+          if (next) this.classes.add(cls);
+          else this.classes.delete(cls);
+          return next;
+        },
+        contains: (cls: string) => this.classes.has(cls),
+      };
+      constructor(tag: string, id = "", attrs: Record<string, string> = {}) {
+        this.tagName = tag.toUpperCase();
+        this.id = id;
+        for (const [k, v] of Object.entries(attrs)) this.attrs.set(k, v);
+      }
+      setAttribute(k: string, v: string) { this.attrs.set(k, String(v)); }
+      getAttribute(k: string) { return this.attrs.get(k) ?? null; }
+      removeAttribute(k: string) { this.attrs.delete(k); }
+      addEventListener(type: string, fn: Listener) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+      dispatch(type: string, ev: Record<string, unknown> = {}) {
+        const event = { target: this, stopPropagation() {}, preventDefault() {}, ...ev };
+        for (const fn of this.listeners.get(type) ?? []) fn(event);
+      }
+      contains(target: unknown): boolean {
+        if (target === this) return true;
+        return this.children.some((c) => c.contains(target));
+      }
+      focus() { this.focused = true; }
+      scrollIntoView() { this.scrolled = true; }
+      compareDocumentPosition(other: NodeStub) { return this.order < other.order ? 4 : 2; }
+      querySelectorAll(sel: string) {
+        if (sel === 'a[href^="#"]') return this.children.filter((c) => c.tagName === "A");
+        return [];
+      }
+    }
+
+    function bootNav(opts: { hash?: string; storage?: Record<string, string> } = {}) {
+      const store = new Map<string, string>(Object.entries(opts.storage ?? {}));
+      const nav = new NodeStub("header", "nav");
+      const menuBtn = new NodeStub("button", "navMenuBtn", { "aria-expanded": "false" });
+      const navLinks = new NodeStub("nav", "navLinks");
+      const aAgent = new NodeStub("a", "", { href: "#agent" });
+      const aCheck = new NodeStub("a", "", { href: "#check" });
+      const aWallet = new NodeStub("a", "", { href: "#wallet" });
+      const aDiscover = new NodeStub("a", "", { href: "#discover" });
+      navLinks.children.push(aAgent, aCheck, aWallet, aDiscover);
+      nav.children.push(menuBtn, navLinks);
+
+      // DOM order: check -> agent -> wallet -> discover
+      const secCheck = new NodeStub("section", "check"); secCheck.order = 1;
+      const secAgent = new NodeStub("section", "agent"); secAgent.order = 2;
+      const secWallet = new NodeStub("section", "wallet"); secWallet.order = 3;
+      const secDiscover = new NodeStub("section", "discover"); secDiscover.order = 4;
+
+      const tabHoldings = new NodeStub("button", "walletTabHoldings", { "data-wallet-tab": "holdings", "aria-selected": "true" });
+      tabHoldings.classes.add("active");
+      const tabWatchlist = new NodeStub("button", "walletTabWatchlist", { "data-wallet-tab": "watchlist", "aria-selected": "false" });
+      const countBadge = new NodeStub("span", "watchlistTabCount");
+      countBadge.hidden = true;
+      const holdingsPanel = new NodeStub("div", "walletHoldings");
+      const watchlistPanel = new NodeStub("div", "watchlist");
+      watchlistPanel.hidden = true;
+      const scanForm = new NodeStub("form", "scanForm");
+
+      const detHow = new NodeStub("details", "how");
+      const detBlink = new NodeStub("details", "blink");
+      const detData = new NodeStub("details", "data");
+      const outside = new NodeStub("div", "outside");
+
+      const byId = new Map<string, NodeStub>(
+        [nav, menuBtn, navLinks, secCheck, secAgent, secWallet, secDiscover, tabHoldings, tabWatchlist, countBadge, holdingsPanel, watchlistPanel, scanForm, detHow, detBlink, detData].map((n) => [n.id, n]),
+      );
+
+      const docListeners = new Map<string, Listener[]>();
+      const winListeners = new Map<string, Listener[]>();
+      const locationObj = { hash: opts.hash ?? "" };
+
+      const doc = {
+        getElementById: (id: string) => byId.get(id) ?? null,
+        querySelectorAll: (sel: string) => (sel === "[data-wallet-tab]" ? [tabHoldings, tabWatchlist] : []),
+        addEventListener: (type: string, fn: Listener) => {
+          const list = docListeners.get(type) ?? [];
+          list.push(fn);
+          docListeners.set(type, list);
+        },
+        dispatch: (type: string, ev: Record<string, unknown> = {}) => {
+          for (const fn of docListeners.get(type) ?? []) fn(ev);
+        },
+      };
+
+      const win = {
+        addEventListener: (type: string, fn: Listener) => {
+          const list = winListeners.get(type) ?? [];
+          list.push(fn);
+          winListeners.set(type, list);
+        },
+        dispatch: (type: string, ev: Record<string, unknown> = {}) => {
+          for (const fn of winListeners.get(type) ?? []) fn(ev);
+        },
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
+        innerHeight: 800,
+      };
+
+      const localStorage = {
+        getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+        setItem: (k: string, v: string) => { store.set(k, String(v)); },
+      };
+
+      vm.runInNewContext(navJs, { document: doc, window: win, location: locationObj, localStorage });
+      return { nav, menuBtn, aAgent, aCheck, aWallet, tabHoldings, tabWatchlist, countBadge, holdingsPanel, watchlistPanel, detHow, detBlink, detData, outside, doc, win, locationObj, store };
+    }
+
+    // 1. Default load: DOM-first section (#check) active, Holdings tab active, mobile menu closes on click/Escape/outside click
+    const h1 = bootNav({ storage: { "ag-watchlist": JSON.stringify([{ mint: "m1" }, { mint: "m2" }]) } });
+    expect(h1.aCheck.classList.contains("active")).toBe(true);
+    expect(h1.holdingsPanel.hidden).toBe(false);
+    expect(h1.watchlistPanel.hidden).toBe(true);
+    expect(h1.countBadge.hidden).toBe(false);
+    expect(h1.countBadge.textContent).toBe("2");
+
+    h1.menuBtn.dispatch("click");
+    expect(h1.nav.classList.contains("open")).toBe(true);
+    expect(h1.menuBtn.getAttribute("aria-expanded")).toBe("true");
+    h1.doc.dispatch("keydown", { key: "Escape" });
+    expect(h1.nav.classList.contains("open")).toBe(false);
+    expect(h1.menuBtn.focused).toBe(true);
+
+    h1.menuBtn.dispatch("click");
+    h1.doc.dispatch("click", { target: h1.outside });
+    expect(h1.nav.classList.contains("open")).toBe(false);
+
+    h1.menuBtn.dispatch("click");
+    h1.aAgent.dispatch("click");
+    expect(h1.nav.classList.contains("open")).toBe(false);
+    expect(h1.aAgent.classList.contains("active")).toBe(true);
+
+    // Switch to Watchlist tab & persist; scan event switches back to Holdings
+    h1.tabWatchlist.dispatch("click");
+    expect(h1.tabWatchlist.getAttribute("aria-selected")).toBe("true");
+    expect(h1.tabHoldings.getAttribute("aria-selected")).toBe("false");
+    expect(h1.watchlistPanel.hidden).toBe(false);
+    expect(h1.holdingsPanel.hidden).toBe(true);
+    expect(h1.store.get("ag-wallet-tab")).toBe("watchlist");
+
+    h1.win.dispatch("apeguard:scan");
+    expect(h1.holdingsPanel.hidden).toBe(false);
+    expect(h1.watchlistPanel.hidden).toBe(true);
+
+    // Hashchange to #blink opens the collapsed <details id="blink">
+    h1.locationObj.hash = "#blink";
+    h1.win.dispatch("hashchange");
+    expect(h1.detBlink.open).toBe(true);
+
+    // 2. Loading with #watchlist hash overrides saved "holdings" tab and highlights Wallet
+    const h2 = bootNav({ hash: "#watchlist", storage: { "ag-wallet-tab": "holdings" } });
+    expect(h2.watchlistPanel.hidden).toBe(false);
+    expect(h2.holdingsPanel.hidden).toBe(true);
+    expect(h2.tabWatchlist.getAttribute("aria-selected")).toBe("true");
+    expect(h2.aWallet.classList.contains("active")).toBe(true);
+
+    // 3. Loading with #data hash opens <details id="data">
+    const h3 = bootNav({ hash: "#data" });
+    expect(h3.detData.open).toBe(true);
+    expect(h3.detHow.open).toBe(false);
   });
 });
 
