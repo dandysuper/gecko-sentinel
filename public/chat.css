@@ -1,10 +1,10 @@
 /* ApeGuard Agent Chat styles — matches ApeGuard v2 monochrome alpha-ramp + verdict accent tokens */
 
 .chat-shell {
+  margin-top: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: clamp(18px, 3vw, 28px);
 }
 
 .chat-head {
@@ -20,9 +20,9 @@
 }
 
 .chat-clear {
-  height: 32px;
-  padding: 0 14px;
-  font-size: 12.5px;
+  height: var(--btn-sm-h, 34px);
+  padding: var(--btn-sm-pad, 0 14px);
+  font-size: var(--btn-sm-fs, 13px);
 }
 
 /* Suggestion chips */
@@ -112,7 +112,7 @@
 .chat-msg.assistant {
   align-items: stretch;
   background: var(--code);
-  border-radius: 24px;
+  border-radius: var(--card-radius-sm, 16px);
   padding: 16px 18px;
   box-shadow: inset 0 0 0 1px var(--hair);
 }
@@ -275,8 +275,8 @@
 
 .chat-card {
   background: var(--card);
-  border-radius: 22px;
-  padding: 16px 18px;
+  border-radius: var(--card-radius-sm, 16px);
+  padding: 14px 16px;
   box-shadow: inset 0 0 0 1px var(--hair);
   display: flex;
   flex-direction: column;
@@ -319,9 +319,9 @@
 }
 
 .chat-act-btn {
-  height: 32px;
-  padding: 0 14px;
-  font-size: 12.5px;
+  height: var(--btn-sm-h, 34px);
+  padding: var(--btn-sm-pad, 0 14px);
+  font-size: var(--btn-sm-fs, 13px);
 }
 
 /* Verdict card accent */
@@ -499,7 +499,7 @@
   align-items: flex-end;
   gap: 8px;
   background: var(--card2);
-  border-radius: 24px;
+  border-radius: var(--card-radius-sm, 16px);
   padding: 8px 8px 8px 14px;
   box-shadow: inset 0 0 0 1px var(--ring);
   transition: box-shadow .2s;
@@ -537,11 +537,6 @@
 
 /* Mobile (< 720px): full width, single column metrics, sticky composer */
 @media (max-width: 720px) {
-  .chat-shell {
-    border-radius: 24px;
-    padding: 16px 14px;
-  }
-
   .chat-messages {
     max-height: none;
     min-height: 180px;
@@ -553,7 +548,6 @@
 
   .chat-msg.assistant {
     padding: 14px 12px;
-    border-radius: 18px;
   }
 
   .chat-metric-grid {

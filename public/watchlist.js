@@ -1283,14 +1283,6 @@
         }
         root.appendChild(list);
       }
-
-      root.appendChild(
-        el(
-          "p",
-          "attr small muted",
-          "Policy verdicts use CoinGecko API / GeckoTerminal onchain data and Solana RPC. Watchlist is stored locally in your browser."
-        )
-      );
     }
 
     function renderAll() {

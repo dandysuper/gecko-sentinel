@@ -278,23 +278,6 @@
       card.appendChild(riskyWrap);
     }
 
-    /* Attribution */
-    const attr = el("div", "pf-attr small muted");
-    attr.appendChild(document.createTextNode("Market data: "));
-    const cg = el("a", "", "CoinGecko API");
-    cg.href = "https://www.coingecko.com/en/api";
-    cg.target = "_blank";
-    cg.rel = "noopener";
-    attr.appendChild(cg);
-    attr.appendChild(document.createTextNode(" & "));
-    const gt = el("a", "", "GeckoTerminal");
-    gt.href = "https://www.geckoterminal.com";
-    gt.target = "_blank";
-    gt.rel = "noopener";
-    attr.appendChild(gt);
-    attr.appendChild(document.createTextNode(" · Balances: Solana RPC. Not financial advice."));
-    card.appendChild(attr);
-
     root.appendChild(card);
   }
 
