@@ -1004,14 +1004,27 @@
 
     function updateScanButtonVisual(btn, mint) {
       var watched = hasMint(state.items, mint);
-      btn.textContent = watched ? "★ Watching" : "☆ Watch";
-      btn.setAttribute("aria-pressed", watched ? "true" : "false");
-      btn.className = "btn ghost wl-btn-sm wl-scan-watch" + (watched ? " is-watched" : "");
+      // Only write when something changed: writes inside #scanResults re-trigger the MutationObserver.
+      var label = watched ? "★ Watching" : "☆ Watch";
+      var cls = "btn ghost wl-btn-sm wl-scan-watch" + (watched ? " is-watched" : "");
+      if (btn.textContent !== label) btn.textContent = label;
+      if (btn.getAttribute("aria-pressed") !== (watched ? "true" : "false")) btn.setAttribute("aria-pressed", watched ? "true" : "false");
+      if (btn.className !== cls) btn.className = cls;
     }
 
     function enhanceScanCards() {
       var container = doc.getElementById("scanResults");
       if (!container || !container.querySelectorAll) return;
+      // Pause the observer while we add/update our own buttons (prevents a mutation feedback loop).
+      if (state.scanObserver) state.scanObserver.disconnect();
+      try {
+        enhanceScanCardsInner(container);
+      } finally {
+        if (state.scanObserver) state.scanObserver.observe(container, { childList: true, subtree: true });
+      }
+    }
+
+    function enhanceScanCardsInner(container) {
       var cards = container.querySelectorAll("article.wallet-token");
       for (var i = 0; i < cards.length; i++) {
         var card = cards[i];
