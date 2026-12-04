@@ -79,7 +79,7 @@ export interface OnchainPool {
 }
 export interface OnchainPools {
   data: OnchainPool[];
-  included?: { id: string; type: string; attributes: { address: string; name: string; symbol: string } }[];
+  included?: { id: string; type: string; attributes: { address: string; name: string; symbol: string; gt_score?: number | null; price_usd?: string | null } }[];
 }
 export interface OnchainTokenInfo {
   data: {
@@ -256,6 +256,14 @@ export class CoinGeckoApi {
       `/onchain/networks/${SOLANA}/new_pools`,
       { include: "base_token" },
       "/onchain/networks/{network}/new_pools",
+    );
+  }
+
+  onchainTrendingPools(): Promise<Sourced<OnchainPools>> {
+    return this.client.get(
+      `/onchain/networks/${SOLANA}/trending_pools`,
+      { include: "base_token" },
+      "/onchain/networks/{network}/trending_pools",
     );
   }
 }

@@ -63,6 +63,17 @@ export const fixtures: Record<string, unknown> = {
       { id: "solana_N1", attributes: { name: "NEWA / SOL", address: "N1", pool_created_at: "2026-12-02T01:00:00Z", reserve_in_usd: "52000", volume_usd: { h24: "18000" }, price_change_percentage: { h24: "12.5" }, transactions: { h24: { buys: 5, sells: 2 } } }, relationships: { base_token: { data: { id: "solana_" + MINT } }, dex: { data: { id: "raydium" } } } },
       { id: "solana_N2", attributes: { name: "DUST / SOL", address: "N2", pool_created_at: "2026-12-02T02:00:00Z", reserve_in_usd: "300", volume_usd: { h24: "10" }, price_change_percentage: { h24: "0" }, transactions: { h24: { buys: 1, sells: 0 } } }, relationships: { base_token: { data: { id: "solana_x" } } } },
     ],
+    included: [
+      { id: "solana_" + MINT, type: "token", attributes: { address: MINT, name: "Wojak", symbol: "WOJAK", gt_score: 72.7, price_usd: "0.002108" } },
+    ],
+  },
+  "/onchain/networks/solana/trending_pools": {
+    data: [
+      { id: "solana_TR1", attributes: { name: "WOJAK / SOL", address: "TR1", pool_created_at: "2025-11-03T20:41:29Z", reserve_in_usd: "189262.5", base_token_price_usd: "0.002108", volume_usd: { h24: "150000" }, price_change_percentage: { h24: "14.2" }, transactions: { h24: { buys: 310, sells: 220 } } }, relationships: { base_token: { data: { id: "solana_" + MINT } }, dex: { data: { id: "raydium" } } } },
+    ],
+    included: [
+      { id: "solana_" + MINT, type: "token", attributes: { address: MINT, name: "Wojak", symbol: "WOJAK", gt_score: 72.7, price_usd: "0.002108" } },
+    ],
   },
 };
 
