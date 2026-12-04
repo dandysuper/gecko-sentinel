@@ -169,7 +169,7 @@
       linkById.set(id, a);
       sections.push(sec);
     }
-    // Sort in actual DOM order (nav puts Agent first while Check/hero is top of page).
+    // Sort in document order so highlight follows page order even if nav markup changes.
     sections.sort((a, b) => {
       if (a === b) return 0;
       if (typeof a.compareDocumentPosition === "function") {

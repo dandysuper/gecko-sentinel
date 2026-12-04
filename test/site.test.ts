@@ -28,10 +28,10 @@ function extractCoinGeckoEndpoints(src: string): string[] {
 describe("site HTML, CSP, navigation & attribution", () => {
   const html = read("public/index.html");
 
-  it("has a 4-item primary nav (Agent, Check, Wallet, Discover), mobile menu button, and all section/sub-section anchors", () => {
+  it("has a 4-item primary nav (Check, Agent, Wallet, Discover), mobile menu button, and all section/sub-section anchors", () => {
     const primaryNav = [
-      ["agent", "Agent"],
       ["check", "Check"],
+      ["agent", "Agent"],
       ["wallet", "Wallet"],
       ["discover", "Discover"],
     ] as const;
@@ -210,7 +210,7 @@ describe("nav.js static delivery, CSP safety & behavior", () => {
       const aCheck = new NodeStub("a", "", { href: "#check" });
       const aWallet = new NodeStub("a", "", { href: "#wallet" });
       const aDiscover = new NodeStub("a", "", { href: "#discover" });
-      navLinks.children.push(aAgent, aCheck, aWallet, aDiscover);
+      navLinks.children.push(aCheck, aAgent, aWallet, aDiscover);
       nav.children.push(menuBtn, navLinks);
 
       // DOM order: check -> agent -> wallet -> discover
