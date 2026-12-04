@@ -149,14 +149,24 @@
     $("badge").textContent = a.verdict;
     $("tokenName").textContent = a.name ? `${a.name} (${a.symbol})` : "Token";
     $("tokenMint").textContent = a.mint;
+    let tNote = $("trustedNote");
+    if (!tNote) {
+      tNote = el("div", "trusted-note");
+      tNote.id = "trustedNote";
+      $("tokenMint").after(tNote);
+    }
+    tNote.hidden = !a.trusted;
+    if (a.trusted) {
+      tNote.replaceChildren(el("span", "tagpill trusted", "Trusted asset"), el("span", "small muted", " " + (a.trustedNote || "well-known asset, policy not applied to issuer-controlled authorities")));
+    }
     const n = (s) => a.rules.filter((r) => r.status === s).length;
     $("vline").textContent = a.verdict === "PASS"
-      ? `Every policy rule that could be checked passed (${n("pass")} pass${n("pending") ? `, ${n("pending")} pending the swap quote` : ""}).`
+      ? `Every policy rule that could be checked passed (${n("pass")} pass${n("info") ? `, ${n("info")} info` : ""}${n("pending") ? `, ${n("pending")} pending the swap quote` : ""}).`
       : a.verdict === "WARN" ? `No blocking rule failed, but ${n("warn")} rule(s) raised a warning.`
       : `Blocked: ${n("block")} rule(s) failed${n("missing") ? ` and ${n("missing")} could not be checked (missing data blocks by default)` : ""}. ApeGuard will not build a swap.`;
 
     const vs = $("vstats"); vs.replaceChildren();
-    for (const st of ["pass", "warn", "block", "missing", "pending"]) {
+    for (const st of ["pass", "warn", "block", "missing", "pending", "info"]) {
       if (!n(st)) continue;
       const s = el("span", "vstat " + st); s.appendChild(el("i")); s.appendChild(document.createTextNode(`${n(st)} ${st}`)); vs.appendChild(s);
     }
@@ -386,7 +396,7 @@
       }
       card.append(row);
     }
-    if (["WARN", "BLOCK"].includes(token.verdict)) exitControls(card, token, owner);
+    if (!token.trusted && ["WARN", "BLOCK"].includes(token.verdict)) exitControls(card, token, owner);
     return card;
   }
 
@@ -405,7 +415,8 @@
       const checked = scan.tokens.filter((t) => t.verdict);
       const skipped = scan.tokens.filter((t) => !t.verdict);
       const count = (v) => checked.filter((t) => t.verdict === v).length;
-      $("scanStatus").textContent = `${scan.owner.slice(0, 4)}…${scan.owner.slice(-4)} · ${scan.solBalance} SOL · ${scan.tokens.length} tokens · checked ${checked.length} (PASS ${count("PASS")} · WARN ${count("WARN")} · BLOCK ${count("BLOCK")}) · not checked ${skipped.length}`;
+      const trustedCount = count("TRUSTED");
+      $("scanStatus").textContent = `${scan.owner.slice(0, 4)}…${scan.owner.slice(-4)} · ${scan.solBalance} SOL · ${scan.tokens.length} tokens · checked ${checked.length} (PASS ${count("PASS")} · WARN ${count("WARN")} · BLOCK ${count("BLOCK")}${trustedCount ? ` · TRUSTED ${trustedCount}` : ""}) · not checked ${skipped.length}`;
       const grid = el("div", "wallet-grid");
       for (const t of checked) grid.append(holdingCard(t, scan.owner));
       $("scanResults").append(grid);

@@ -7,8 +7,8 @@ import type { Signals } from "../agent/tools.js";
  * each decision. The LLM never decides PASS/WARN/BLOCK; it only explains the verdict.
  */
 export type Verdict = "PASS" | "WARN" | "BLOCK";
-/** "pending" = cannot be checked yet by design (e.g. no swap amount/quote); it never changes the verdict. */
-export type RuleStatus = "pass" | "warn" | "block" | "missing" | "pending";
+/** "pending" = cannot be checked yet by design (e.g. no swap amount/quote); "info" = informational only; neither changes the verdict. */
+export type RuleStatus = "pass" | "warn" | "block" | "missing" | "pending" | "info";
 
 /** What to do when a rule cannot be evaluated because the data is missing. */
 export type MissingAction = "warn" | "block";
@@ -63,6 +63,8 @@ export interface PolicyReport {
   verdict: Verdict;
   rules: RuleResult[];
   policy: Policy;
+  /** True when the mint is on the trusted-token allowlist (authority rules are informational only). */
+  trusted?: boolean;
 }
 
 /** Extra inputs that are not ledger signals (e.g. a swap quote, recorded in the ledger by the caller). */
@@ -71,6 +73,8 @@ export interface PolicyInputs {
   quote?: { priceUsd: number; factIds: string[] };
   /** A swap amount was requested: a missing quote is then a data gap, not "pending". */
   quoteRequested?: boolean;
+  /** Trusted well-known asset: mint/freeze authority checks are recorded as informational only. */
+  trusted?: boolean;
   now?: Date;
 }
 
@@ -116,16 +120,34 @@ export function evaluatePolicy(
   const missing = (rule: string, what: string, factIds: string[] = []) =>
     rules.push({ rule, status: "missing", text: `${what} is unavailable or unknown, so this rule could not be checked.`, factIds });
 
+  const trusted = Boolean(inputs.trusted);
+
   if (policy.requireMintRevoked) {
     const ids = idsOf(ledger, "Mint authority (Solana RPC)");
-    if (s.mintAuthorityActive === undefined) missing("mint_authority", "Mint authority", ids);
+    if (trusted) {
+      const text =
+        s.mintAuthorityActive === undefined
+          ? "Mint authority is unavailable (informational for trusted asset — policy not applied to issuer-controlled authorities)."
+          : s.mintAuthorityActive
+            ? "Mint authority is active (informational for trusted asset — issuer-controlled authority is ignored by policy)."
+            : "Mint authority is revoked (informational for trusted asset).";
+      rules.push({ rule: "mint_authority", status: "info", text, factIds: ids });
+    } else if (s.mintAuthorityActive === undefined) missing("mint_authority", "Mint authority", ids);
     else if (s.mintAuthorityActive) rules.push({ rule: "mint_authority", status: "block", text: "Mint authority is active: the deployer can still print supply.", factIds: ids });
     else rules.push({ rule: "mint_authority", status: "pass", text: "Mint authority is revoked.", factIds: ids });
   }
 
   if (policy.requireFreezeRevoked) {
     const ids = idsOf(ledger, "Freeze authority (Solana RPC)");
-    if (s.freezeAuthorityActive === undefined) missing("freeze_authority", "Freeze authority", ids);
+    if (trusted) {
+      const text =
+        s.freezeAuthorityActive === undefined
+          ? "Freeze authority is unavailable (informational for trusted asset — policy not applied to issuer-controlled authorities)."
+          : s.freezeAuthorityActive
+            ? "Freeze authority is active (informational for trusted asset — issuer-controlled authority is ignored by policy)."
+            : "Freeze authority is revoked (informational for trusted asset).";
+      rules.push({ rule: "freeze_authority", status: "info", text, factIds: ids });
+    } else if (s.freezeAuthorityActive === undefined) missing("freeze_authority", "Freeze authority", ids);
     else if (s.freezeAuthorityActive) rules.push({ rule: "freeze_authority", status: "block", text: "Freeze authority is active: your token account could be frozen.", factIds: ids });
     else rules.push({ rule: "freeze_authority", status: "pass", text: "Freeze authority is revoked.", factIds: ids });
   }
@@ -188,7 +210,7 @@ export function evaluatePolicy(
     }
   }
 
-  return { verdict: verdictOf(rules, policy.onMissing), rules, policy };
+  return { verdict: verdictOf(rules, policy.onMissing), rules, policy, ...(trusted ? { trusted: true } : {}) };
 }
 
 /** Absolute deviation of the quote from the reference price, in percent. */
@@ -198,7 +220,7 @@ export function priceDeviationPct(quotePriceUsd: number, refPriceUsd: number): n
 
 export function verdictOf(rules: RuleResult[], onMissing: MissingAction = "warn"): Verdict {
   const st = (r: RuleResult) => (r.status === "missing" ? onMissing : r.status);
-  // "pending" rules are excluded here; swap building must re-evaluate with a quote.
+  // "pending" and "info" rules are excluded here; swap building must re-evaluate with a quote.
   if (rules.some((r) => st(r) === "block")) return "BLOCK";
   if (rules.some((r) => st(r) === "warn")) return "WARN";
   return "PASS";
@@ -229,8 +251,8 @@ export function parsePolicy(input: unknown, base: Policy = DEFAULT_POLICY): Poli
 
 /** Markdown section for the memo; fact refs are rendered as [F#] for linkCitations. */
 export function renderPolicy(r: PolicyReport): string[] {
-  const icon: Record<RuleStatus, string> = { pass: "PASS", warn: "WARN", block: "BLOCK", missing: "MISSING", pending: "PENDING" };
-  const out = [`## ApeGuard policy verdict: **${r.verdict}**`];
+  const icon: Record<RuleStatus, string> = { pass: "PASS", warn: "WARN", block: "BLOCK", missing: "MISSING", pending: "PENDING", info: "INFO" };
+  const out = [`## ApeGuard policy verdict: **${r.verdict}**${r.trusted ? " (Trusted asset)" : ""}`];
   for (const x of r.rules) out.push(`- **${icon[x.status]}** \`${x.rule}\`: ${x.text} ${x.factIds.map((i) => `[${i}]`).join(" ")}`.trimEnd());
   if (r.verdict === "BLOCK") out.push("", "ApeGuard will not build a swap for this token under your current policy.");
   else if (r.rules.some((x) => x.status === "pending")) out.push("", "Swap readiness is re-checked against a live quote before any transaction is built.");

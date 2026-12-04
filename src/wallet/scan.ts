@@ -3,6 +3,7 @@ import type { AnalyzeResult } from "../agent/analyze.js";
 import type { ServerDeps } from "../server/server.js";
 import { WSOL_MINT } from "../jupiter/client.js";
 import { formatLamportsAsSol } from "../swap/funds.js";
+import { TRUSTED_NOTE, getTrustedToken } from "../policy/trusted.js";
 
 export async function walletInventory(owner: string, deps: ServerDeps) {
   const ctx = newContext(deps.cg, deps.sol, deps.now);
@@ -30,28 +31,64 @@ export async function walletInventory(owner: string, deps: ServerDeps) {
       ctx.ledger.addFact(rpc, "Holding value USD", valueUsd, String(valueUsd), `${amount.id} × ${price.id}`);
     }
     const name = market.names.get(h.mint);
-    return { mint: h.mint, symbol: name?.symbol ?? null, name: name?.name ?? null, amount: h.uiAmount, priceUsd, valueUsd };
+    const trusted = getTrustedToken(h.mint);
+    return { mint: h.mint, symbol: name?.symbol ?? trusted?.symbol ?? null, name: name?.name ?? trusted?.name ?? null, amount: h.uiAmount, priceUsd, valueUsd, trusted: Boolean(trusted) };
   }).sort((a,b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1) || a.mint.localeCompare(b.mint));
   const marketLookupsSkipped = Math.max(0, holdings.length - market.pricedLookups);
   return { owner, solBalance, tokens, marketLookupsSkipped, evidence: ctx.ledger, attribution: "CoinGecko / GeckoTerminal / Solana RPC / Jupiter" };
 }
 
-export async function scanInventory(inventory: Awaited<ReturnType<typeof walletInventory>>, maxScan: number, analyze: (mint: string) => Promise<AnalyzeResult>) {
+export type WalletTokenVerdict = AnalyzeResult["policy"]["verdict"] | "TRUSTED" | null;
+
+export interface WalletInventoryToken {
+  mint: string;
+  symbol: string | null;
+  name: string | null;
+  amount: string;
+  priceUsd: number | null;
+  valueUsd: number | null;
+  trusted?: boolean;
+}
+
+export interface WalletInventory {
+  owner: string;
+  solBalance: string;
+  tokens: WalletInventoryToken[];
+  marketLookupsSkipped: number;
+  evidence: import("../ledger.js").Ledger;
+  attribution: string;
+}
+
+export async function scanInventory(inventory: WalletInventory, maxScan: number, analyze: (mint: string) => Promise<AnalyzeResult>) {
   let scanned = 0;
   const tokens = inventory.tokens.map(token => {
-    const skipped = token.valueUsd !== null && token.valueUsd < 1 ? "dust" : scanned >= maxScan ? "cap" : null;
+    const trustedInfo = getTrustedToken(token.mint);
+    if (trustedInfo) {
+      return {
+        ...token,
+        symbol: token.symbol ?? trustedInfo.symbol,
+        name: token.name ?? trustedInfo.name,
+        trusted: true,
+        skipped: null as "dust" | "cap" | null,
+        verdict: "TRUSTED" as WalletTokenVerdict,
+        reasons: [{ text: TRUSTED_NOTE, factIds: [] as string[] }],
+        facts: [] as AnalyzeResult["ledger"]["facts"],
+        sources: [] as AnalyzeResult["ledger"]["sources"],
+      };
+    }
+    const skipped = (token.valueUsd !== null && token.valueUsd < 1 ? "dust" : scanned >= maxScan ? "cap" : null) as "dust" | "cap" | null;
     if (!skipped) scanned++;
-    return { ...token, skipped, verdict: null as AnalyzeResult["policy"]["verdict"] | null,
+    return { ...token, trusted: false, skipped, verdict: null as WalletTokenVerdict,
       reasons: [] as { text: string; factIds: string[] }[], facts: [] as AnalyzeResult["ledger"]["facts"], sources: [] as AnalyzeResult["ledger"]["sources"] };
   });
-  const pending = tokens.filter(t => !t.skipped).values();
+  const pending = tokens.filter(t => !t.skipped && !t.trusted).values();
   async function worker() {
     for (const t of pending) {
       try {
         const a = await analyze(t.mint);
         t.verdict = a.policy.verdict;
-        const priority = { block: 0, missing: 1, warn: 2, pending: 3, pass: 4 };
-        t.reasons = a.policy.rules.filter(r => r.status !== "pass")
+        const priority = { block: 0, missing: 1, warn: 2, pending: 3, info: 4, pass: 5 };
+        t.reasons = a.policy.rules.filter(r => r.status !== "pass" && r.status !== "info")
           .sort((a, b) => priority[a.status] - priority[b.status])
           .slice(0, 3).map(({ text, factIds }) => ({ text, factIds }));
         t.facts = a.ledger.facts.filter(f => t.reasons.some(r => r.factIds.includes(f.id)));
@@ -63,5 +100,6 @@ export async function scanInventory(inventory: Awaited<ReturnType<typeof walletI
     }
   }
   await Promise.all([worker(), worker()]);
-  return { ...inventory, tokens, scanned, skipped: tokens.length - scanned };
+  const skipped = tokens.filter(t => t.skipped !== null).length;
+  return { ...inventory, tokens, scanned, skipped };
 }

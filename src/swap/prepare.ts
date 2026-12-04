@@ -111,7 +111,7 @@ export async function prepareSwap(intent: PrepareIntent, deps: PrepareDeps): Pro
   if (!(intent.amountSol > 0)) return refuse(["amount must be positive"]);
 
   const a = await analyzeToken({ cg: deps.cg, sol: deps.sol, llm: null, jupiter: deps.jupiter, amountSol: intent.amountSol, slippageBps: intent.slippageBps, policy, now }, intent.mint);
-  const failing = a.policy.rules.filter((r) => r.status !== "pass");
+  const failing = a.policy.rules.filter((r) => r.status !== "pass" && r.status !== "info");
   const dev = a.policy.rules.find((r) => r.rule === "price_deviation");
   if (a.policy.verdict !== "PASS" || dev?.status !== "pass") {
     const why = failing.map((r) => `${r.rule}: ${r.status.toUpperCase()} - ${r.text}`);

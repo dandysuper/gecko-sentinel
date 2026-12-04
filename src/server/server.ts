@@ -14,6 +14,7 @@ import type { CoinGeckoApi } from "../coingecko/endpoints.js";
 import { WSOL_MINT, type JupiterClient } from "../jupiter/client.js";
 import type { LlmProvider } from "../llm/client.js";
 import { DEFAULT_POLICY, type Policy } from "../policy/policy.js";
+import { TRUSTED_NOTE } from "../policy/trusted.js";
 
 export interface ServerDeps {
   cg: CoinGeckoApi;
@@ -201,6 +202,8 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
       mint: a.mint,
       name: a.name ?? null,
       symbol: a.symbol ?? null,
+      trusted: Boolean(a.trusted),
+      trustedNote: a.trusted ? TRUSTED_NOTE : null,
       verdict: a.policy.verdict,
       rules: a.policy.rules,
       flags: a.flags,
@@ -253,7 +256,7 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
     if (/^Not enough SOL|^Simulation failed|^This wallet has no SOL|^could not read the wallet's SOL balance/.test(head)) {
       return head;
     }
-    const cites = (a?.policy.rules ?? []).filter((r) => r.status !== "pass" && r.status !== "pending").flatMap((r) => r.factIds.map((i) => `[${i}]`));
+    const cites = (a?.policy.rules ?? []).filter((r) => r.status !== "pass" && r.status !== "pending" && r.status !== "info").flatMap((r) => r.factIds.map((i) => `[${i}]`));
     return `ApeGuard refused: ${reasons.slice(0, 4).join("; ")}${cites.length ? ` Evidence: ${[...new Set(cites)].join(" ")}` : ""}`;
   };
 

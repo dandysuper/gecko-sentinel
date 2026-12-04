@@ -8,6 +8,7 @@ import type { JupiterClient } from "../jupiter/client.js";
 import { renderMemo } from "../render/memo.js";
 import type { LlmProvider } from "../llm/client.js";
 import { DEFAULT_POLICY, evaluatePolicy, type Policy, type PolicyReport } from "../policy/policy.js";
+import { isTrustedMint } from "../policy/trusted.js";
 
 export interface AnalyzeResult {
   memo: string;
@@ -28,6 +29,8 @@ export interface AnalyzeResult {
   narrative?: string;
   name?: string;
   symbol?: string;
+  /** True if the mint is on the well-known trusted-token allowlist. */
+  trusted: boolean;
 }
 
 /**
@@ -48,6 +51,7 @@ export async function analyzeToken(
     await gatherEvidence(ctx, query);
   }
   const mint = ctx.state.mint as string;
+  const trusted = isTrustedMint(mint);
   if (deps.jupiter && deps.amountSol !== undefined) {
     await swapQuoteTool(ctx, deps.jupiter, mint, { amountSol: deps.amountSol, slippageBps: deps.slippageBps });
   }
@@ -57,6 +61,7 @@ export async function analyzeToken(
     now,
     quote: ctx.state.signals.quote,
     quoteRequested: ctx.state.signals.quoteRequested,
+    trusted,
   });
   let narrative: string | undefined = agentNarrative?.narrative || undefined;
   let dropped: string[] = agentNarrative?.dropped ?? [];
@@ -79,5 +84,5 @@ export async function analyzeToken(
     generatedAt: now.toISOString(),
     errors: ctx.state.errors,
   });
-  return { memo, mint, flags, policy, dropped, narrated: Boolean(narrative), quote: ctx.state.rawQuote, ledger: ctx.ledger, signals: ctx.state.signals, decimals: ctx.state.signals.decimals, errors: ctx.state.errors, narrative, name: ctx.state.name, symbol: ctx.state.symbol };
+  return { memo, mint, flags, policy, dropped, narrated: Boolean(narrative), quote: ctx.state.rawQuote, ledger: ctx.ledger, signals: ctx.state.signals, decimals: ctx.state.signals.decimals, errors: ctx.state.errors, narrative, name: ctx.state.name, symbol: ctx.state.symbol, trusted };
 }
