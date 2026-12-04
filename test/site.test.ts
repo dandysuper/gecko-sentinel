@@ -27,40 +27,71 @@ function extractCoinGeckoEndpoints(src: string): string[] {
 describe("site HTML, CSP, navigation & attribution", () => {
   const html = read("public/index.html");
 
-  it("includes every top-level section anchor and matching nav link in order", () => {
-    const sections = [
-      ["check", "Check"],
+  it("has a 4-item primary nav (Agent, Check, Wallet, Discover), mobile menu button, and all section/sub-section anchors", () => {
+    const primaryNav = [
       ["agent", "Agent"],
+      ["check", "Check"],
       ["wallet", "Wallet"],
       ["discover", "Discover"],
-      ["watchlist", "Watchlist"],
-      ["how", "How it works"],
-      ["blink", "Blink"],
-      ["data", "Data"],
     ] as const;
 
-    for (const [id] of sections) {
+    for (const id of ["check", "agent", "wallet", "discover", "about"]) {
       expect(html, `missing <section id="${id}">`).toMatch(new RegExp(`<section[^>]*\\bid="${id}"`));
     }
 
+    // Legacy / deep-link anchors preserved inside Wallet and collapsed About
+    expect(html, 'missing id="watchlist" wrapper').toMatch(/<div[^>]*\bid="watchlist"/);
+    for (const id of ["how", "blink", "data"]) {
+      expect(html, `missing <details id="${id}"> inside #about`).toMatch(new RegExp(`<details[^>]*\\bid="${id}"`));
+    }
+
     const navMatch = html.match(/<nav\b[^>]*id="navLinks"[^>]*>([\s\S]*?)<\/nav>/);
-    expect(navMatch, "missing <nav id=\"navLinks\">").not.toBeNull();
+    expect(navMatch, 'missing <nav id="navLinks">').not.toBeNull();
     const navLinks = [...(navMatch?.[1] ?? "").matchAll(/<a\s+href="#([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2]]);
-    expect(navLinks).toEqual(sections.map(([id, label]) => [id, label]));
+    expect(navLinks).toHaveLength(4);
+    expect(navLinks).toEqual(primaryNav.map(([id, label]) => [id, label]));
 
     expect(html).toContain('id="navMenuBtn"');
     expect(html).toContain('aria-controls="navLinks"');
+    expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('src="/nav.js?v=__ASSET_V__"');
+
+    // Hero no longer repeats navigation via floating link row
+    expect(html).not.toContain('class="hero-links');
   });
 
-  it("preserves all feature module mount roots and updated How it works pillars", () => {
+  it("folds Watchlist into #wallet with CSP-safe segmented tabs and preserves all mount roots & How it works pillars", () => {
     for (const rootId of ["agentRoot", "portfolioSummary", "discoverRoot", "watchlistRoot", "verdictExtras"]) {
       expect(html, `missing #${rootId}`).toContain(`id="${rootId}"`);
     }
-    const how = html.match(/<section[^>]*id="how"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? "";
+
+    const walletSec = html.match(/<section[^>]*id="wallet"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? "";
+    expect(walletSec).toContain('id="watchlist"');
+    expect(walletSec).toContain('id="watchlistRoot"');
+    expect(walletSec).toContain('role="tablist"');
+    const holdingsBtn = walletSec.match(/<button\b[^>]*id="walletTabHoldings"[^>]*>/)?.[0] ?? "";
+    const watchlistBtn = walletSec.match(/<button\b[^>]*id="walletTabWatchlist"[^>]*>/)?.[0] ?? "";
+    expect(holdingsBtn).toContain('role="tab"');
+    expect(holdingsBtn).toContain('aria-selected="true"');
+    expect(holdingsBtn).toContain('data-wallet-tab="holdings"');
+    expect(watchlistBtn).toContain('role="tab"');
+    expect(watchlistBtn).toContain('aria-selected="false"');
+    expect(watchlistBtn).toContain('data-wallet-tab="watchlist"');
+
+    const aboutSec = html.match(/<section[^>]*id="about"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? "";
+    expect(aboutSec).toContain('id="how"');
+    expect(aboutSec).toContain('id="blink"');
+    expect(aboutSec).toContain('id="data"');
+
+    const how = html.match(/<details[^>]*id="how"[^>]*>([\s\S]*?)<\/details>/)?.[1] ?? "";
     expect(how).toContain("<h3>Agent</h3>");
     expect(how).toContain("<h3>Policy</h3>");
     expect(how).toContain("<h3>Wallet</h3>");
+
+    const blink = html.match(/<details[^>]*id="blink"[^>]*>([\s\S]*?)<\/details>/)?.[1] ?? "";
+    for (const id of ["blinkUrl", "copyBlink", "previewBlink", "inspectBtn"]) {
+      expect(blink, `missing #${id} in #blink`).toContain(`id="${id}"`);
+    }
   });
 
   it("satisfies strict CSP (no inline scripts, styles, style attributes, or on* handlers)", () => {
@@ -75,12 +106,13 @@ describe("site HTML, CSP, navigation & attribution", () => {
     expect(html).not.toMatch(/\son[a-z]+\s*=/i);
   });
 
-  it("keeps CoinGecko & GeckoTerminal attribution intact in footer and data section", () => {
+  it("keeps CoinGecko & GeckoTerminal attribution intact in footer and #data without redundant inline verdict attribution", () => {
     const footer = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/)?.[1] ?? "";
     expect(footer).toContain("Market data by CoinGecko API &amp; GeckoTerminal.");
-    const dataSec = html.match(/<section[^>]*id="data"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? "";
+    const dataSec = html.match(/<details[^>]*id="data"[^>]*>([\s\S]*?)<\/details>/)?.[1] ?? "";
     expect(dataSec).toContain("CoinGecko API");
     expect(dataSec).toContain("GeckoTerminal");
+    expect(html).not.toContain('class="attr-inline"');
   });
 });
 
