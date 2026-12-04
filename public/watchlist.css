@@ -1,1 +1,341 @@
-/* ApeGuard watchlist styles */
+/* ApeGuard watchlist & alerts styles — matches ApeGuard's squircle, pill, alpha-ramp dark/light design. */
+
+/* ---------- verdict card extras (#verdictExtras) ---------- */
+.vc-extras {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.vc-extras:empty {
+  display: none;
+  margin-bottom: 0;
+}
+
+/* ---------- compact pill buttons (shared across verdict extras, scan cards, watchlist) ---------- */
+.wl-btn-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 15px;
+  font-size: 13.5px;
+  line-height: 1;
+  text-decoration: none;
+}
+.wl-watch-toggle.is-watched,
+.wl-scan-watch.is-watched {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 38%, transparent);
+}
+.wl-watch-toggle.is-watched:hover:not(:disabled),
+.wl-scan-watch.is-watched:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--warn) 20%, transparent);
+}
+.wl-notif-btn.is-on {
+  color: var(--pass);
+  background: color-mix(in srgb, var(--pass) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pass) 35%, transparent);
+  opacity: 0.9;
+}
+
+/* ---------- wallet scan card watch button ---------- */
+.wl-scan-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hair);
+}
+
+/* ---------- watchlist toolbar ---------- */
+.wl-toolbar {
+  padding: clamp(16px, 2.4vw, 24px);
+}
+.wl-toolbar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+}
+.wl-toolbar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.wl-auto-toggle {
+  font-size: 13px;
+  color: var(--muted);
+}
+.wl-auto-toggle span {
+  line-height: 1.35;
+}
+.wl-status {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--code);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  overflow-wrap: anywhere;
+}
+.wl-status.err {
+  color: var(--block);
+  background: color-mix(in srgb, var(--block) 10%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--block) 40%, transparent);
+}
+
+/* ---------- empty state ---------- */
+.wl-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wl-empty-copy {
+  margin: 0;
+  max-width: 48em;
+  line-height: 1.55;
+}
+.wl-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* ---------- watchlist items ---------- */
+.wl-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.wl-item {
+  margin: 0;
+  padding: clamp(18px, 2.5vw, 24px);
+  border-radius: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wl-item.wl-changed {
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 55%, transparent),
+    0 12px 40px -24px color-mix(in srgb, var(--warn) 45%, transparent);
+  background: color-mix(in srgb, var(--warn) 6%, var(--card));
+}
+.wl-item-head {
+  margin-bottom: 0;
+  align-items: flex-start;
+}
+.wl-item-id {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.wl-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.wl-mint {
+  font-size: 12px;
+}
+.wl-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.wl-item .tagpill.pass {
+  color: var(--pass);
+  background: color-mix(in srgb, var(--pass) 14%, transparent);
+}
+.wl-item .tagpill.warn {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+}
+.wl-item .tagpill.block {
+  color: var(--block);
+  background: color-mix(in srgb, var(--block) 14%, transparent);
+}
+.wl-change {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.wl-change-block {
+  color: var(--block);
+  background: color-mix(in srgb, var(--block) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--block) 48%, transparent);
+}
+.wl-change-warn {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 48%, transparent);
+}
+.wl-change-pass {
+  color: var(--pass);
+  background: color-mix(in srgb, var(--pass) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pass) 48%, transparent);
+}
+.wl-time {
+  white-space: nowrap;
+}
+
+.wl-reason-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wl-reason {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.wl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wl-chip {
+  cursor: default;
+}
+.wl-row-err {
+  margin: 0;
+  color: var(--block);
+}
+
+.wl-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--hair);
+}
+.wl-remove-btn {
+  margin-left: auto;
+  color: var(--muted);
+}
+.wl-remove-btn:hover:not(:disabled) {
+  color: var(--block);
+}
+
+/* ---------- in-page alert toasts ---------- */
+.wl-toasts {
+  position: fixed;
+  right: max(16px, 2vw);
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.wl-toast {
+  pointer-events: auto;
+  background: var(--card);
+  border-radius: 22px;
+  padding: 14px 16px;
+  box-shadow:
+    inset 0 0 0 1.5px var(--ring),
+    0 18px 48px -18px rgb(0 0 0 / 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wl-toast-block {
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--block) 58%, transparent),
+    0 18px 48px -18px color-mix(in srgb, var(--block) 45%, rgb(0 0 0 / 0.55));
+}
+.wl-toast-warn {
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 58%, transparent),
+    0 18px 48px -18px color-mix(in srgb, var(--warn) 45%, rgb(0 0 0 / 0.55));
+}
+.wl-toast-pass {
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--pass) 58%, transparent),
+    0 18px 48px -18px color-mix(in srgb, var(--pass) 45%, rgb(0 0 0 / 0.55));
+}
+.wl-toast-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.wl-toast-title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.wl-toast-close {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  padding: 0 4px;
+  border-radius: 6px;
+}
+.wl-toast-close:hover {
+  color: var(--ink);
+}
+.wl-toast-body {
+  margin: 0;
+  line-height: 1.4;
+}
+.wl-toast-action {
+  align-self: flex-start;
+  padding: 2px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--info);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- mobile (< 720px: single column) ---------- */
+@media (max-width: 720px) {
+  .vc-extras {
+    justify-content: flex-start;
+  }
+  .wl-list {
+    grid-template-columns: 1fr;
+  }
+  .wl-toolbar-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .wl-item-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .wl-badges {
+    justify-content: flex-start;
+  }
+  .wl-remove-btn {
+    margin-left: 0;
+  }
+  .wl-toasts {
+    left: 16px;
+    right: 16px;
+    width: auto;
+  }
+}
