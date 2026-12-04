@@ -1,6 +1,59 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>ApeGuard report</title>
-<link rel="stylesheet" href="/style.css?v=__ASSET_V__" /><link rel="stylesheet" href="/report.css?v=__ASSET_V__" />
-<script src="/theme.js?v=__ASSET_V__"></script>
-</head><body><main id="reportRoot"></main><script src="/report.js?v=__ASSET_V__"></script></body></html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>ApeGuard verdict report</title>
+  <meta name="description" content="Shareable pre-trade Solana token risk verdict by ApeGuard. Every rule cites CoinGecko API, GeckoTerminal and Solana RPC evidence." />
+  <meta name="color-scheme" content="dark light" />
+  <link rel="icon" href="/favicon.ico?v=__ASSET_V__" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=__ASSET_V__" />
+  <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png?v=__ASSET_V__" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=__ASSET_V__" />
+  <meta property="og:title" content="ApeGuard verdict report" />
+  <meta property="og:description" content="Shareable pre-trade Solana token risk verdict by ApeGuard. Every rule cites CoinGecko API, GeckoTerminal and Solana RPC evidence." />
+  <meta property="og:image" content="__PUBLIC_BASE__/og.png?v=__ASSET_V__" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:url" content="__PUBLIC_BASE__/report" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="ApeGuard verdict report" />
+  <meta name="twitter:description" content="Shareable pre-trade Solana token risk verdict. Every figure is cited." />
+  <meta name="twitter:image" content="__PUBLIC_BASE__/og.png?v=__ASSET_V__" />
+  <link rel="preload" href="/fonts/inter.woff2?v=__ASSET_V__" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/display.woff2?v=__ASSET_V__" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/style.css?v=__ASSET_V__" />
+  <link rel="stylesheet" href="/report.css?v=__ASSET_V__" />
+  <script src="/theme.js?v=__ASSET_V__"></script>
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"><i class="wash"></i><i class="rays rays-l"></i><i class="rays rays-r"></i></div>
+
+  <header class="nav rp-nav-wrap" id="nav">
+    <a class="seal" href="/" aria-label="ApeGuard home"><img src="/icon.png?v=__ASSET_V__" alt="" width="30" height="30" /></a>
+    <nav class="pill rp-nav" aria-label="Report navigation">
+      <a class="rp-back" href="/">&larr; ApeGuard</a>
+      <span class="sep rp-nav-extra"></span>
+      <a class="rp-nav-extra" href="/#check">Check token</a>
+      <span class="sep rp-nav-extra"></span>
+      <a class="rp-nav-extra" href="/#wallet">Wallet scan</a>
+    </nav>
+  </header>
+  <button id="themeBtn" class="ctrl" type="button" aria-label="Toggle light / dark theme" title="Toggle theme">
+    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M18.7 5.3l-1.5 1.5M6.8 17.2l-1.5 1.5"/></svg>
+  </button>
+
+  <main id="reportRoot" class="rp-main"></main>
+
+  <footer class="foot">
+    <div class="foot-in">
+      <div class="brandline"><img src="/icon.png?v=__ASSET_V__" alt="" width="22" height="22" /> <b>ApeGuard</b></div>
+      <p>Market data: CoinGecko API &amp; GeckoTerminal (onchain). Chain data: Solana RPC. Quotes: Jupiter. ApeGuard never holds keys and never signs or sends. Not financial advice.</p>
+    </div>
+  </footer>
+
+  <script src="/report.js?v=__ASSET_V__"></script>
+</body>
+</html>
