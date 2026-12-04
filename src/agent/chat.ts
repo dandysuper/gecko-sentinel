@@ -78,6 +78,8 @@ export function buildSystemPrompt(wallet?: string, watchlist?: string[]): string
   }
   if (watchlist && watchlist.length > 0) {
     lines.push("", `User's saved watchlist mints: ${watchlist.join(", ")}. If the user asks to check their watchlist, inspect these mints (use compare_tokens or check_token, up to 3 tool calls per round).`);
+  } else {
+    lines.push("", "No watchlist mints were supplied. If the user asks to check their watchlist, explain that their watchlist is currently empty and invite them to add tokens in the Watchlist section or paste mint addresses.");
   }
   return lines.join("\n");
 }
