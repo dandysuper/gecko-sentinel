@@ -25,6 +25,10 @@
   <link rel="preload" href="/fonts/inter.woff2?v=__ASSET_V__" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/display.woff2?v=__ASSET_V__" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/style.css?v=__ASSET_V__" />
+  <link rel="stylesheet" href="/chat.css?v=__ASSET_V__" />
+  <link rel="stylesheet" href="/discover.css?v=__ASSET_V__" />
+  <link rel="stylesheet" href="/watchlist.css?v=__ASSET_V__" />
+  <link rel="stylesheet" href="/portfolio.css?v=__ASSET_V__" />
   <script src="/theme.js?v=__ASSET_V__"></script>
 </head>
 <body>
@@ -33,7 +37,7 @@
   <header class="nav" id="nav">
     <a class="seal" href="#check" aria-label="ApeGuard home"><img src="/icon.png?v=__ASSET_V__" alt="" width="30" height="30" /></a>
     <nav class="pill links" aria-label="Sections">
-      <a href="#check">Check</a><span class="sep"></span><a href="#wallet">Wallet</a><span class="sep"></span><a href="#how">How it works</a><span class="sep"></span><a href="#blink">Blink</a><span class="sep"></span><a href="#data">Data</a>
+      <a href="#check">Check</a><span class="sep"></span><a href="#agent">Agent</a><span class="sep"></span><a href="#wallet">Wallet</a><span class="sep"></span><a href="#discover">Discover</a><span class="sep"></span><a href="#watchlist">Watchlist</a><span class="sep"></span><a href="#how">How it works</a><span class="sep"></span><a href="#blink">Blink</a><span class="sep"></span><a href="#data">Data</a>
     </nav>
     <div class="pill wallet">
       <span id="walletAddr" class="addr"></span>
@@ -71,6 +75,7 @@
 
     <section id="result" class="result" hidden>
       <div id="verdictCard" class="card vc">
+        <div id="verdictExtras" class="vc-extras"></div>
         <div class="vmain">
           <div class="vstate">
             <span class="eyebrow">Policy verdict</span>
@@ -118,6 +123,12 @@
       <details class="card memo-md"><summary>Full memo (markdown)</summary><pre id="memo" class="memo"></pre></details>
     </section>
 
+    <!-- AGENT: owned by chat.js / chat.css -->
+    <section id="agent" class="section">
+      <h2 class="h2">Ask the agent</h2>
+      <div id="agentRoot"></div>
+    </section>
+
     <section id="wallet" class="section">
       <h2 class="h2">Scan my wallet</h2>
       <form id="scanForm" class="card wallet-controls">
@@ -126,8 +137,21 @@
         <button class="btn">Scan wallet</button>
       </form>
       <p id="scanStatus" class="small muted" role="status"></p>
+      <div id="portfolioSummary"></div>
       <div id="scanResults"></div>
       <p class="attr small muted">CoinGecko / GeckoTerminal / Solana RPC / Jupiter</p>
+    </section>
+
+    <!-- DISCOVER: owned by discover.js / discover.css -->
+    <section id="discover" class="section">
+      <h2 class="h2">Discover</h2>
+      <div id="discoverRoot"></div>
+    </section>
+
+    <!-- WATCHLIST: owned by watchlist.js / watchlist.css -->
+    <section id="watchlist" class="section">
+      <h2 class="h2">Watchlist</h2>
+      <div id="watchlistRoot"></div>
     </section>
 
     <section id="how" class="section">
@@ -173,5 +197,9 @@
 
   <script src="/vendor/web3.js?v=__ASSET_V__"></script>
   <script src="/app.js?v=__ASSET_V__"></script>
+  <script src="/chat.js?v=__ASSET_V__"></script>
+  <script src="/discover.js?v=__ASSET_V__"></script>
+  <script src="/watchlist.js?v=__ASSET_V__"></script>
+  <script src="/portfolio.js?v=__ASSET_V__"></script>
 </body>
 </html>

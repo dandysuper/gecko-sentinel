@@ -15,6 +15,10 @@ import { WSOL_MINT, type JupiterClient } from "../jupiter/client.js";
 import type { LlmProvider } from "../llm/client.js";
 import { DEFAULT_POLICY, type Policy } from "../policy/policy.js";
 import { TRUSTED_NOTE } from "../policy/trusted.js";
+import { HttpError } from "./http.js";
+import { FEATURE_ROUTES } from "./routes/index.js";
+import type { RouteCtx } from "./routes/types.js";
+export { HttpError };
 
 export interface ServerDeps {
   cg: CoinGeckoApi;
@@ -78,6 +82,18 @@ const STATIC: Record<string, [string, string, string?]> = {
   "/blink.js": ["blink.js", "text/javascript; charset=utf-8"],
   "/style.css": ["style.css", "text/css; charset=utf-8"],
   "/blink.css": ["blink.css", "text/css; charset=utf-8"],
+  "/chat.js": ["chat.js", "text/javascript; charset=utf-8"],
+  "/chat.css": ["chat.css", "text/css; charset=utf-8"],
+  "/discover.js": ["discover.js", "text/javascript; charset=utf-8"],
+  "/discover.css": ["discover.css", "text/css; charset=utf-8"],
+  "/watchlist.js": ["watchlist.js", "text/javascript; charset=utf-8"],
+  "/watchlist.css": ["watchlist.css", "text/css; charset=utf-8"],
+  "/portfolio.js": ["portfolio.js", "text/javascript; charset=utf-8"],
+  "/portfolio.css": ["portfolio.css", "text/css; charset=utf-8"],
+  "/report": ["report.html", "text/html; charset=utf-8"],
+  "/report.html": ["report.html", "text/html; charset=utf-8"],
+  "/report.js": ["report.js", "text/javascript; charset=utf-8"],
+  "/report.css": ["report.css", "text/css; charset=utf-8"],
   "/icon.png": ["icon.png", "image/png"],
   "/icon-512.png": ["icon-512.png", "image/png"],
   "/favicon-32.png": ["favicon-32.png", "image/png"],
@@ -93,15 +109,6 @@ const STATIC: Record<string, [string, string, string?]> = {
 /** web3.js browser build, served locally so the page needs no CDN or bundler. */
 const WEB3_IIFE = resolve(dirname(fileURLToPath(import.meta.url)), "../../node_modules/@solana/web3.js/lib/index.iife.min.js");
 
-class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-    readonly extra: Record<string, unknown> = {},
-  ) {
-    super(message);
-  }
-}
 
 /** Parse a decimal SOL amount: (0, max], at most 9 decimals. */
 export function parseAmountSol(raw: string | null | undefined, max: number, fallback?: number): number {
@@ -216,12 +223,12 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
     };
   }
 
-  async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  async function readJson(req: IncomingMessage, maxBytes = 2048): Promise<Record<string, unknown>> {
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const c of req) {
       size += (c as Buffer).length;
-      if (size > 2048) throw new HttpError(413, "Body too large");
+      if (size > maxBytes) throw new HttpError(413, "Body too large");
       chunks.push(c as Buffer);
     }
     try {
@@ -258,6 +265,13 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
     }
     const cites = (a?.policy.rules ?? []).filter((r) => r.status !== "pass" && r.status !== "pending" && r.status !== "info").flatMap((r) => r.factIds.map((i) => `[${i}]`));
     return `ApeGuard refused: ${reasons.slice(0, 4).join("; ")}${cites.length ? ` Evidence: ${[...new Set(cites)].join(" ")}` : ""}`;
+  };
+
+  const routeCtx: RouteCtx = {
+    deps, policy, limits, limit, guarded, countUpstream: dailyCap, analyzeCached,
+    project: (a) => project(a) as unknown as Record<string, unknown>,
+    readJson, send, scrub, baseUrl, clientIp, nowMs,
+    assetVersion: deps.assetVersion ?? process.env.ASSET_VERSION ?? "dev",
   };
 
   async function route(req: IncomingMessage, res: ServerResponse, u: URL) {
@@ -432,6 +446,7 @@ export function createApp(deps: ServerDeps): (req: IncomingMessage, res: ServerR
         return send(res, 200, { type: "transaction", transaction: out.unsignedTransaction, message: `ApeGuard ${out.analysis.policy.verdict}: policy passed, simulated OK. Approval ${out.approvalHash.slice(0, 12)}... expires ${out.expiresAt}. Review and sign in your wallet.` });
       }
     }
+    for (const feature of FEATURE_ROUTES) if (await feature(routeCtx, req, res, u)) return;
     throw new HttpError(404, "Not found");
   }
 

@@ -3,6 +3,8 @@
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const state = { wallet: null, analysis: null, mint: "", amount: 0.1, timer: null, solInfo: null };
+  /** Cross-module events for feature scripts (chat.js, watchlist.js, discover.js, portfolio.js): apeguard:verdict|wallet|scan */
+  const emit = (name, detail) => { try { window.dispatchEvent(new CustomEvent("apeguard:" + name, { detail })); } catch (_) {} };
 
   /* ---------- wallet (wallet-standard discovery + Phantom fallback) ---------- */
   const standardWallets = [];
@@ -27,6 +29,7 @@
     }
     $("scanOwner").value = state.wallet.address;
     renderWallet();
+    emit("wallet", { address: state.wallet.address });
   }
 
   async function signAndSend(txB64) {
@@ -246,6 +249,7 @@
       if (!r.ok) throw new Error(j.message || `HTTP ${r.status}`);
       status("");
       render(j);
+      emit("verdict", j);
       if (state.wallet) refreshWalletSol();
     } catch (e) { status(String(e.message || e), true); }
     finally { $("go").disabled = false; }
@@ -412,6 +416,7 @@
       const scan = await r.json();
       if (current !== scanRevision) return;
       if (!r.ok) throw Error(scan.message);
+      emit("scan", scan);
       const checked = scan.tokens.filter((t) => t.verdict);
       const skipped = scan.tokens.filter((t) => !t.verdict);
       const count = (v) => checked.filter((t) => t.verdict === v).length;
@@ -438,6 +443,22 @@
     } catch (e) { if (current === scanRevision) $("scanStatus").textContent = e.message; }
     finally { if (current === scanRevision) btn.disabled = false; }
   };
+
+  /* ---------- public bridge for feature scripts (no globals besides window.ApeGuard) ---------- */
+  window.ApeGuard = Object.freeze({
+    el,
+    /** Connected wallet address or null. */
+    wallet: () => (state.wallet ? state.wallet.address : null),
+    connect: () => connect(),
+    /** Sign & send an unsigned base64 tx in the connected wallet (fee payer must match). */
+    signAndSend: (b64) => signAndSend(b64),
+    /** Run the main "Check" flow for a mint (scrolls to the result). */
+    check: (mint) => { $("mint").value = mint; $("form").requestSubmit(); window.scrollTo({ top: 0, behavior: "smooth" }); },
+    /** Fill and submit the wallet scan form. */
+    scan: (owner) => { $("scanOwner").value = owner; $("scanForm").requestSubmit(); },
+    /** The current analysis on the main verdict card (or null). */
+    analysis: () => state.analysis,
+  });
 
   /* ---------- wiring ---------- */
   $("form").addEventListener("submit", (e) => { e.preventDefault(); state.mint = $("mint").value.trim(); state.amount = Number($("amount").value) || 0.1; analyze(state.mint, state.amount, $("llm").checked); });
