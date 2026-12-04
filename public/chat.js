@@ -126,14 +126,61 @@
     if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
   }
 
+  /** Inline markdown subset (**bold**, `code`) + [F#] chips, built with DOM nodes only (no innerHTML). */
+  function appendInline(parent, text, factMap, onInspect) {
+    const re = /\*\*([^*]+)\*\*|`([^`]+)`/g;
+    let last = 0;
+    let m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) appendWithFactChips(parent, text.slice(last, m.index), factMap, onInspect);
+      if (m[1] !== undefined) {
+        const b = el("strong");
+        appendWithFactChips(b, m[1], factMap, onInspect);
+        parent.appendChild(b);
+      } else parent.appendChild(el("code", "mono", m[2]));
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) appendWithFactChips(parent, text.slice(last), factMap, onInspect);
+  }
+
   function renderFormattedReply(container, text, factMap, onInspect) {
     container.replaceChildren();
     const lines = String(text || "").split("\n");
     let ul = null;
+    let table = null;
     for (const raw of lines) {
       const line = raw.trim();
       if (!line) {
         ul = null;
+        table = null;
+        continue;
+      }
+      if (/^\|.*\|$/.test(line)) {
+        ul = null;
+        if (/^\|[\s:|-]+\|$/.test(line)) continue; // header separator row
+        const cells = line.slice(1, -1).split("|").map((c) => c.trim());
+        if (!table) {
+          const wrap = el("div", "chat-table-wrap");
+          table = el("table", "chat-table");
+          wrap.appendChild(table);
+          container.appendChild(wrap);
+          const tr = el("tr");
+          for (const c of cells) { const th = el("th"); appendInline(th, c, factMap, onInspect); tr.appendChild(th); }
+          table.appendChild(tr);
+          continue;
+        }
+        const tr = el("tr");
+        for (const c of cells) { const td = el("td"); appendInline(td, c, factMap, onInspect); tr.appendChild(td); }
+        table.appendChild(tr);
+        continue;
+      }
+      table = null;
+      const heading = /^#{1,4}\s+(.+)$/.exec(line);
+      if (heading) {
+        ul = null;
+        const h = el("p", "chat-p chat-h");
+        appendInline(h, heading[1].replace(/\*\*/g, ""), factMap, onInspect);
+        container.appendChild(h);
         continue;
       }
       const bulletMatch = /^(?:[-*•]|\d+\.)\s+(.+)$/.exec(line);
@@ -143,12 +190,12 @@
           container.appendChild(ul);
         }
         const li = el("li");
-        appendWithFactChips(li, bulletMatch[1], factMap, onInspect);
+        appendInline(li, bulletMatch[1], factMap, onInspect);
         ul.appendChild(li);
       } else {
         ul = null;
         const p = el("p", "chat-p");
-        appendWithFactChips(p, line, factMap, onInspect);
+        appendInline(p, line, factMap, onInspect);
         container.appendChild(p);
       }
     }

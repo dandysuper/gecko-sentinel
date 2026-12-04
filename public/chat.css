@@ -574,3 +574,11 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* markdown subset in agent replies */
+.chat-h { font-weight: 700; margin-top: 12px; }
+.chat-table-wrap { overflow-x: auto; margin: 8px 0; }
+.chat-table { border-collapse: collapse; font-size: 13px; min-width: 100%; }
+.chat-table th, .chat-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--hair); vertical-align: top; }
+.chat-table th { color: var(--muted); font-weight: 600; }
+.chat-p code, .chat-bullets code { font-size: 12px; background: var(--code); padding: 1px 6px; border-radius: 6px; }
