@@ -4,6 +4,7 @@ import type { ServerDeps } from "../server/server.js";
 import { WSOL_MINT } from "../jupiter/client.js";
 import { formatLamportsAsSol } from "../swap/funds.js";
 import { TRUSTED_NOTE, getTrustedToken } from "../policy/trusted.js";
+import { computePortfolioSummary } from "./summary.js";
 
 export async function walletInventory(owner: string, deps: ServerDeps) {
   const ctx = newContext(deps.cg, deps.sol, deps.now);
@@ -101,5 +102,6 @@ export async function scanInventory(inventory: WalletInventory, maxScan: number,
   }
   await Promise.all([worker(), worker()]);
   const skipped = tokens.filter(t => t.skipped !== null).length;
-  return { ...inventory, tokens, scanned, skipped };
+  const summary = computePortfolioSummary({ solBalance: inventory.solBalance, tokens, evidence: inventory.evidence });
+  return { ...inventory, tokens, scanned, skipped, summary };
 }

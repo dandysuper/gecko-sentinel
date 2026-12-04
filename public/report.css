@@ -1,1 +1,168 @@
-/* report page styles */
+/* ApeGuard standalone shareable verdict report styles. */
+
+.rp-main {
+  width: min(1040px, 100% - clamp(32px, 8vw, 96px));
+  margin: 0 auto;
+  padding: calc(92px + env(safe-area-inset-top)) 0 24px;
+}
+
+.rp-nav a {
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  border-radius: 99px;
+  transition: color 0.2s, background 0.2s;
+  white-space: nowrap;
+}
+
+.rp-nav a:hover {
+  color: var(--ink);
+  background: rgb(var(--tint) / 0.06);
+}
+
+.rp-back {
+  color: var(--ink);
+}
+
+.rp-title {
+  margin: 0 0 4px;
+}
+
+.rp-h {
+  margin: 0;
+  font: 400 clamp(26px, 3vw, 34px)/1.1 "Instrument Serif", Georgia, serif;
+  letter-spacing: -0.005em;
+}
+
+.rp-actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+  align-items: center;
+}
+
+.rp-actions a.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rp-empty,
+.rp-loading,
+.rp-error {
+  margin-top: 24px;
+}
+
+.rp-form {
+  margin-top: 18px;
+}
+
+.rp-form input {
+  flex: 1;
+  padding: 12px 16px;
+  font-size: 14px;
+}
+
+/* Rules table */
+.rp-rules-table td:nth-child(3) {
+  font-weight: 500;
+  white-space: normal;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.rp-rule-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rp-pill-pass { --c: var(--pass); }
+.rp-pill-warn { --c: var(--warn); }
+.rp-pill-block { --c: var(--block); }
+.rp-pill-missing { --c: var(--miss); }
+.rp-pill-pending { --c: var(--pend); }
+.rp-pill-info { --c: var(--info); }
+
+/* Evidence table */
+.rp-ev-val {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rp-ev-src {
+  min-width: 220px;
+}
+
+.rp-src-label {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rp-src-ep {
+  margin-top: 2px;
+}
+
+/* Data gaps */
+.rp-gaps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Disclaimer & attribution */
+.rp-disclaimer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rp-disclaimer p {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.rp-disclaimer a {
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 3px;
+}
+
+.rp-disclaimer a:hover {
+  color: var(--ink);
+}
+
+/* Offscreen textarea for clipboard fallback (strict CSP, no inline styles) */
+.rp-sr-copy {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+@media (max-width: 720px) {
+  .rp-main {
+    padding-top: calc(82px + env(safe-area-inset-top));
+  }
+  .rp-nav-extra {
+    display: none;
+  }
+  .rp-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .rp-actions .btn {
+    width: 100%;
+    text-align: center;
+  }
+  .rp-rule-name,
+  .rp-ev-val {
+    white-space: normal;
+  }
+}

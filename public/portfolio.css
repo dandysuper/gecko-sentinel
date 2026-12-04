@@ -1,1 +1,365 @@
-/* ApeGuard portfolio styles */
+/* ApeGuard portfolio risk summary styles (dark/light aware, mobile single-column < 720px). */
+
+.pf-card {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.pf-card .tagpill.block { color: var(--block); }
+.pf-card .tagpill.pass { color: var(--pass); }
+.pf-card .tagpill.warn { color: var(--warn); }
+
+.pf-metrics {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr;
+  gap: 12px;
+}
+
+.pf-metric {
+  background: var(--code);
+  border-radius: 22px;
+  padding: 16px 18px;
+  box-shadow: inset 0 0 0 1px var(--hair);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pf-metric-risk.block {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--block) 42%, transparent);
+  background: color-mix(in srgb, var(--block) 8%, var(--card2));
+}
+
+.pf-metric-risk.warn {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 42%, transparent);
+  background: color-mix(in srgb, var(--warn) 8%, var(--card2));
+}
+
+.pf-metric-risk.pass {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pass) 35%, transparent);
+  background: color-mix(in srgb, var(--pass) 7%, var(--card2));
+}
+
+.pf-big-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pf-big {
+  font: 400 clamp(34px, 4.4vw, 48px)/1 "Instrument Serif", Georgia, serif;
+  letter-spacing: -0.01em;
+}
+
+.pf-metric-risk.block .pf-big { color: var(--block); }
+.pf-metric-risk.warn .pf-big { color: var(--warn); }
+.pf-metric-risk.pass .pf-big { color: var(--pass); }
+
+.pf-pct {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.pf-val {
+  font: 600 clamp(22px, 2.5vw, 28px)/1.15 "Inter Variable", system-ui, sans-serif;
+  letter-spacing: -0.025em;
+  word-break: break-word;
+}
+
+.pf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.pf-chip {
+  cursor: default;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+.pf-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: var(--code);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+.pf-lines p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.pf-lines p + p {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Stacked bucket share bar */
+.pf-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pf-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pf-bar {
+  display: flex;
+  width: 100%;
+  height: 14px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--code);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+.pf-seg {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  transition: width 0.35s ease;
+}
+
+.pf-seg + .pf-seg {
+  border-left: 1px solid var(--card);
+}
+
+.pf-seg-trusted { background: var(--info); }
+.pf-seg-pass { background: var(--pass); }
+.pf-seg-warn { background: var(--warn); }
+.pf-seg-block { background: var(--block); }
+.pf-seg-unchecked { background: var(--pend); }
+
+.pf-bar-empty {
+  margin: 0;
+}
+
+.pf-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pf-leg-item {
+  background: var(--code);
+  border-radius: 14px;
+  padding: 9px 11px;
+  box-shadow: inset 0 0 0 1px var(--hair);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pf-leg-item.is-zero {
+  opacity: 0.55;
+}
+
+.pf-leg-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.pf-leg-cnt {
+  margin-left: auto;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.pf-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--c, var(--pend));
+}
+
+.pf-leg-trusted { --c: var(--info); }
+.pf-leg-pass { --c: var(--pass); }
+.pf-leg-warn { --c: var(--warn); }
+.pf-leg-block { --c: var(--block); }
+.pf-leg-unchecked { --c: var(--pend); }
+
+.pf-leg-val {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Top risky holdings */
+.pf-risky {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hair);
+}
+
+.pf-risky-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pf-risky-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pf-risky-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: var(--code);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+.pf-risky-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.pf-risky-names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pf-risky-sym {
+  font-weight: 600;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pf-risky-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pf-risky-val {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pf-risky-usd {
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.pf-jump {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.pf-attr {
+  padding-top: 12px;
+  border-top: 1px solid var(--hair);
+}
+
+.pf-attr a {
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 3px;
+}
+
+.pf-attr a:hover {
+  color: var(--ink);
+}
+
+/* Highlight pulse when scrolling to a holding card from top risky list */
+.wallet-token.pf-flash {
+  box-shadow: inset 0 0 0 2px var(--warn), 0 0 0 6px color-mix(in srgb, var(--warn) 18%, transparent);
+  transition: box-shadow 0.3s ease;
+}
+
+/* Verdict extras bar (coexists with sibling feature modules like watchlist) */
+.vc-extras {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.vc-extras:empty {
+  display: none;
+  margin-bottom: 0;
+}
+
+.pf-share-link {
+  color: var(--ink);
+  transition: background 0.2s, color 0.2s;
+}
+
+.pf-share-link:hover {
+  background: rgb(var(--tint) / 0.13);
+}
+
+@media (max-width: 900px) {
+  .pf-legend {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .pf-metrics {
+    grid-template-columns: 1fr;
+  }
+  .pf-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pf-risky-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pf-risky-right {
+    justify-content: space-between;
+  }
+}
