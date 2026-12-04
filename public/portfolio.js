@@ -298,20 +298,6 @@
     root.appendChild(card);
   }
 
-  /* Add a non-destructive "Share report" link inside #verdictExtras when a token verdict renders */
-  function attachShareReportLink(analysis) {
-    const extras = document.getElementById("verdictExtras");
-    if (!extras || !analysis || !analysis.mint) return;
-    let link = document.getElementById("pfShareReportLink");
-    if (!link) {
-      link = el("a", "tagpill pf-share-link", "Shareable report ↗");
-      link.id = "pfShareReportLink";
-      extras.appendChild(link);
-    }
-    link.href = "/report?mint=" + encodeURIComponent(analysis.mint);
-    link.title = "Open standalone verdict report for " + (analysis.symbol || analysis.mint);
-  }
-
   /* Wiring */
   const scanForm = document.getElementById("scanForm");
   if (scanForm) scanForm.addEventListener("submit", clearSummary);
@@ -320,12 +306,5 @@
     renderSummary(e && e.detail ? e.detail : null);
   });
 
-  window.addEventListener("apeguard:verdict", (e) => {
-    attachShareReportLink(e && e.detail ? e.detail : null);
-  });
-
-  if (AG && typeof AG.analysis === "function") {
-    const existing = AG.analysis();
-    if (existing) attachShareReportLink(existing);
-  }
+  // The "Share report" link on the main verdict card is rendered by watchlist.js (single owner of #verdictExtras).
 })();
