@@ -18,3 +18,11 @@ describe("chatWithRetry", () => {
     expect(isRetryableLlmError(new Error("LLM 503: x"))).toBe(true);
   });
 });
+
+describe("chatWithRetry do_not_auto_retry", () => {
+  it("does not retry a 429 flagged do_not_auto_retry and hides the upstream body", async () => {
+    let n = 0;
+    await expect(chatWithRetry(async () => { n++; throw new Error('LLM 429: {"code":"resale_multi_ip_detected","do_not_auto_retry": true}'); }, new AbortController().signal, [1, 1])).rejects.toThrow(/temporarily refusing/);
+    expect(n).toBe(1);
+  });
+});

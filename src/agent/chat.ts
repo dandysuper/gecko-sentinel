@@ -43,7 +43,11 @@ export interface RunChatResult {
 }
 
 /** LLM error that is worth retrying: provider rate limit / concurrency (429) or transient 5xx. */
-export const isRetryableLlmError = (e: unknown) => /^LLM (429|5\d\d)\b/.test(e instanceof Error ? e.message : String(e));
+export const isRetryableLlmError = (e: unknown) => {
+  const m = e instanceof Error ? e.message : String(e);
+  // Gateways that flag a request as not-to-be-retried (e.g. key-sharing / multi-IP lockouts) must not be hammered.
+  return /^LLM (429|5\d\d)\b/.test(m) && !/do_not_auto_retry"?\s*:\s*true|resale_multi_ip/.test(m);
+};
 
 /** Retry an LLM call on 429/5xx with short backoff; abort-aware. Final failure gets a plain message (no upstream body). */
 export async function chatWithRetry<T>(fn: () => Promise<T>, signal: AbortSignal, delays: number[] = [1500, 4000]): Promise<T> {
@@ -51,6 +55,8 @@ export async function chatWithRetry<T>(fn: () => Promise<T>, signal: AbortSignal
     try {
       return await fn();
     } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      if (/^LLM 429\b/.test(m) && !isRetryableLlmError(e)) throw new Error("The language model provider is temporarily refusing requests (rate limit). Please try again in a few minutes.");
       if (signal.aborted || !isRetryableLlmError(e)) throw e;
       if (attempt >= delays.length) throw new Error("The language model provider is busy (rate-limited). Please try again in a moment.");
       await new Promise<void>((ok) => {
