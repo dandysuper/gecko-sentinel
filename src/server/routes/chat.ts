@@ -1,5 +1,4 @@
 import { HttpError } from "../http.js";
-import { ACTION_VERSION, SOLANA_MAINNET_CAIP2 } from "../server.js";
 import type { FeatureRoute, RouteCtx } from "./types.js";
 import { isSolanaAddress } from "../../solana/client.js";
 import { runChatAgent, type ChatInputMessage } from "../../agent/chat.js";
@@ -15,13 +14,14 @@ export const DEFAULT_DAILY_IP_CAP = 60;
 const ALLOWED_TOP_FIELDS = new Set(["messages", "wallet", "watchlist"]);
 const ALLOWED_MSG_FIELDS = new Set(["role", "content"]);
 
+// Matches CORS in src/server/server.ts without creating a circular runtime import.
 const CORS_HEADERS: Record<string, string> = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
   "access-control-allow-headers": "Content-Type, Authorization, Content-Encoding, Accept-Encoding, X-Accept-Action-Version, X-Accept-Blockchain-Ids",
   "access-control-expose-headers": "X-Action-Version, X-Blockchain-Ids",
-  "x-action-version": ACTION_VERSION,
-  "x-blockchain-ids": SOLANA_MAINNET_CAIP2,
+  "x-action-version": "2.4",
+  "x-blockchain-ids": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
 };
 
 /** Per-server-instance daily per-IP counters (WeakMap keeps separate servers/tests isolated). */
