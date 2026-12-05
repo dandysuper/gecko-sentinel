@@ -321,6 +321,10 @@ test/                 Offline vitest suite (mocked CoinGecko, Solana RPC, Jupite
 
 ---
 
+### Design tooling (Juice)
+
+The v5 visual refresh (`public/touches.css`, the hero verdict legend and the OG card) was prototyped with [Juice](https://tryjuice.ai), a design-generation model reached through `https://api.tryjuice.ai/v1/generations` (job-based, minutes per page). Juice output was used as a design reference only: the good ideas (verdict-tinted cards, dot badges, icon empty states, a faint grid behind the emblem) were re-implemented by hand in plain CSS under the strict CSP. There is **no runtime dependency on Juice** and no `JUICE_API_KEY` in the server configuration; keep any such key outside the repo.
+
 ## Deploy (Zoho Catalyst + Cloudflare Worker)
 
 Production (`https://apeguard.jebus.bond`) runs as a **Node 22 Zoho Catalyst AppSail** service behind a **Cloudflare Worker** edge proxy:
