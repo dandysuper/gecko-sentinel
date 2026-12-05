@@ -1,0 +1,124 @@
+/* ApeGuard v5 "nice touches" — loaded last so it refines style/chat/discover/watchlist/portfolio.
+   Design directions were prototyped with Juice (juice-1, a design model): verdict-tinted cards,
+   dot badges, icon empty states, a faint crosshair grid behind the emblem, an OG card with verdict chips.
+   Everything here is plain CSS: strict-CSP safe (no inline styles, data: SVG only for tiny icons). */
+
+:root, [data-theme="dark"] {
+  --lift: 0 1px 0 rgb(255 255 255/.05) inset, 0 10px 30px -18px rgb(0 0 0/.65);
+  --lift-h: 0 1px 0 rgb(255 255 255/.07) inset, 0 22px 48px -22px rgb(0 0 0/.8);
+  --ease: cubic-bezier(.22,1,.36,1);
+}
+[data-theme="light"] {
+  --lift: 0 1px 0 rgb(255 255 255/.8) inset, 0 8px 24px -16px rgb(0 0 0/.18);
+  --lift-h: 0 1px 0 rgb(255 255 255/.9) inset, 0 18px 40px -20px rgb(0 0 0/.26);
+}
+
+/* ---------- type & rhythm ---------- */
+body { font-feature-settings:"cv11","ss01"; text-rendering:optimizeLegibility; }
+.h2 { letter-spacing:-.012em; }
+.sub, .lead { text-wrap:pretty; }
+.section { position:relative; }
+.section::before { content:""; position:absolute; top:calc(var(--section-gap) / 2); left:0; right:0; height:1px; background:linear-gradient(90deg, transparent, var(--hair) 18%, var(--hair) 82%, transparent); }
+.section:first-of-type::before, #agent::before { display:none; }
+/* ---------- hero: emblem halo, crosshair grid, verdict legend ---------- */
+.hero { position:relative; isolation:isolate; }
+.hero::before { content:""; position:absolute; z-index:-1; left:50%; top:clamp(34px, 6vh, 64px); width:min(980px, 130%); aspect-ratio:2/1; translate:-50% 0;
+  background:
+    linear-gradient(rgb(var(--tint)/.045) 1px, transparent 1px) 0 0/44px 44px,
+    linear-gradient(90deg, rgb(var(--tint)/.045) 1px, transparent 1px) 0 0/44px 44px;
+  -webkit-mask-image:radial-gradient(closest-side at 50% 38%, #000 0, transparent 100%); mask-image:radial-gradient(closest-side at 50% 38%, #000 0, transparent 100%); pointer-events:none; }
+.shield { position:relative; }
+.shield::after { content:""; position:absolute; inset:6% 6%; border-radius:50%; z-index:-1; background:radial-gradient(closest-side, rgb(52 211 153/.28), transparent 72%); filter:blur(18px); animation:halo 5s ease-in-out infinite alternate; }
+@keyframes halo { from { opacity:.55; transform:scale(.92); } to { opacity:1; transform:scale(1.08); } }
+.shield img { filter:drop-shadow(0 12px 28px rgb(0 0 0/.45)); }
+.wordmark { text-shadow:0 2px 40px rgb(var(--tint)/.08); }
+.finder { box-shadow:inset 0 0 0 1px var(--ring), var(--lift); }
+.finder:hover:not(:focus-within) { box-shadow:inset 0 0 0 1px rgb(var(--tint)/.2), var(--lift-h); }
+.legend { list-style:none; margin:16px 0 0; padding:0; display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
+.lg { --c:var(--pend); display:inline-flex; align-items:center; gap:7px; padding:5px 12px 5px 10px; border-radius:99px; font-size:12.5px; color:var(--muted); background:color-mix(in srgb, var(--c) 7%, transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--c) 24%, transparent); }
+.lg.pass{--c:var(--pass)}.lg.warn{--c:var(--warn)}.lg.block{--c:var(--block)}
+.lg i { width:7px; height:7px; border-radius:50%; background:var(--c); box-shadow:0 0 9px var(--c); }
+.lg b { color:var(--c); font-weight:700; letter-spacing:.05em; font-size:11.5px; }
+
+/* ---------- cards: depth + gentle hover ---------- */
+.card { box-shadow:inset 0 0 0 1px var(--hair), var(--lift); background-image:linear-gradient(180deg, rgb(var(--tint)/.025), transparent 38%); transition:box-shadow .3s var(--ease), transform .3s var(--ease), background-color .3s; }
+.disc-card, .wl-item, .rules li { transition:box-shadow .3s var(--ease), transform .3s var(--ease); }
+@media (hover:hover) {
+  .disc-card:hover, .wl-item:hover, .rules li:hover { transform:translateY(-3px); box-shadow:inset 0 0 0 1px var(--ring), var(--lift-h); }
+  .disc-card.verdict-pass:hover { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--pass) 55%, transparent), 0 22px 48px -24px color-mix(in srgb, var(--pass) 40%, transparent); }
+  .disc-card.verdict-warn:hover { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--warn) 55%, transparent), 0 22px 48px -24px color-mix(in srgb, var(--warn) 40%, transparent); }
+  .disc-card.verdict-block:hover { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--block) 55%, transparent), 0 22px 48px -24px color-mix(in srgb, var(--block) 40%, transparent); }
+}
+/* verdict-tinted washes (Juice idea) */
+.disc-card.verdict-pass { background-image:linear-gradient(160deg, color-mix(in srgb, var(--pass) 9%, transparent), transparent 46%); }
+.disc-card.verdict-warn { background-image:linear-gradient(160deg, color-mix(in srgb, var(--warn) 9%, transparent), transparent 46%); }
+.disc-card.verdict-block { background-image:linear-gradient(160deg, color-mix(in srgb, var(--block) 9%, transparent), transparent 46%); }
+.disc-metrics { box-shadow:inset 0 0 0 1px var(--hair); }
+
+/* ---------- verdict badges: dot + tint + soft ring ---------- */
+.disc-card .tagpill.pass, .disc-card .tagpill.warn, .disc-card .tagpill.block, .disc-card .tagpill.none { display:inline-flex; align-items:center; gap:6px; letter-spacing:.06em; font-weight:700; font-size:11.5px; padding:5px 11px 5px 9px; box-shadow:inset 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent); }
+.disc-card .tagpill.pass::before, .disc-card .tagpill.warn::before, .disc-card .tagpill.block::before, .disc-card .tagpill.none::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; box-shadow:0 0 8px currentColor; }
+.vstat { box-shadow:inset 0 0 0 1px var(--hair); transition:background .2s; }
+.vstat:hover { background:rgb(var(--tint)/.1); }
+.badge { filter:saturate(1.1); }
+
+/* ---------- buttons, chips, focus ---------- */
+.btn { box-shadow:0 1px 0 rgb(255 255 255/.35) inset, 0 6px 18px -10px rgb(0 0 0/.6); }
+.btn.ghost { box-shadow:inset 0 0 0 1px var(--hair); }
+.btn:hover:not(:disabled) { transform:translateY(-1px); }
+.btn:active:not(:disabled) { transform:scale(.97); }
+.finder .btn:hover:not(:disabled) { box-shadow:0 0 0 4px rgb(79 141 255/.16), 0 6px 18px -8px rgb(0 0 0/.6); }
+.examples a, .chip { transition:background .2s, transform .2s var(--ease), box-shadow .2s; }
+.examples a:hover { transform:translateY(-1px); box-shadow:inset 0 0 0 1px var(--ring); }
+.seg-tab, .disc-tab { transition:background .25s var(--ease), color .2s, box-shadow .2s; }
+.seg-tab.active, .seg-tab[aria-selected="true"], .disc-tab.active { box-shadow:0 1px 0 rgb(255 255 255/.4) inset, 0 4px 12px -6px rgb(0 0 0/.55); }
+:focus-visible { outline:2px solid #4f8dff; outline-offset:3px; box-shadow:0 0 0 5px rgb(79 141 255/.18); }
+.finder input:focus-visible, .chat-input:focus-visible, textarea:focus-visible { box-shadow:none; }
+.links a { position:relative; }
+.links a.active::after, .links a[aria-current="location"]::after { content:""; position:absolute; left:50%; bottom:3px; width:14px; height:2px; border-radius:2px; translate:-50% 0; background:var(--info); box-shadow:0 0 8px var(--info); }
+.nav .pill, .seal { box-shadow:inset 0 0 0 1px var(--ring), 0 8px 24px -14px rgb(0 0 0/.7); }
+
+/* ---------- details accordions (About) ---------- */
+details.card > summary { transition:color .2s; }
+details.card:hover { box-shadow:inset 0 0 0 1px var(--ring), var(--lift); }
+details.card[open] { box-shadow:inset 0 0 0 1px var(--ring), var(--lift-h); }
+
+/* ---------- empty & loading states ---------- */
+.disc-empty, .chat-empty, .wl-empty { position:relative; }
+.disc-empty::before, .chat-empty::before { content:""; display:block; width:44px; height:44px; margin:0 auto 12px; border-radius:14px; background:rgb(var(--tint)/.06) center/22px 22px no-repeat; box-shadow:inset 0 0 0 1px var(--hair);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394949e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l7 3v5.5c0 4.4-3 7.7-7 9.5-4-1.8-7-5.1-7-9.5V6z'/%3E%3Cpath d='M9 12l2 2 4-4'/%3E%3C/svg%3E"); }
+.disc-empty::before { animation:bob 3.6s ease-in-out infinite alternate; }
+@keyframes bob { to { translate:0 -4px; } }
+.disc-empty p, .chat-empty p { text-wrap:balance; }
+.disc-status.loading, .status:not(.err) { background-image:linear-gradient(90deg, rgb(var(--tint)/.03), rgb(var(--tint)/.07), rgb(var(--tint)/.03)); }
+.disc-status.loading::before, .status:not(.err)::before { content:""; display:inline-block; width:10px; height:10px; margin-right:9px; border-radius:50%; border:2px solid rgb(var(--tint)/.25); border-top-color:var(--info); animation:spin .8s linear infinite; vertical-align:-1px; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.status[hidden] { display:none; }
+.rules:empty, .disc-grid:empty { display:none; }
+
+/* ---------- inputs ---------- */
+input, textarea { caret-color:var(--info); }
+#walletInput, .wallet-controls input { transition:box-shadow .2s, background .2s; }
+.wallet-controls input:focus-visible { box-shadow:inset 0 0 0 2px rgb(79 141 255/.6); outline:0; }
+
+/* ---------- footer ---------- */
+.foot { background:linear-gradient(180deg, transparent, rgb(var(--tint)/.025)); }
+.brandline img { box-shadow:0 0 14px rgb(52 211 153/.35); }
+.foot p a { text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--faint); }
+
+/* ---------- scrollbars, selection ---------- */
+* { scrollbar-width:thin; scrollbar-color:rgb(var(--tint)/.2) transparent; }
+::selection { background:rgb(47 123 255/.4); color:#fff; }
+
+/* ---------- mobile ---------- */
+@media (max-width:720px) {
+  .legend { gap:6px; margin-top:14px; } .lg { padding:4px 10px 4px 8px; font-size:12px; } .lg span { display:none; }
+  .hero::before { width:160%; }
+  .card { background-image:none; }
+  .disc-card.verdict-pass, .disc-card.verdict-warn, .disc-card.verdict-block { background-image:none; }
+  .links a.active::after, .links a[aria-current="location"]::after { display:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .shield::after, .disc-empty::before, .status::before, .disc-status::before { animation:none !important; }
+  .disc-card:hover, .wl-item:hover, .rules li:hover, .btn:hover { transform:none !important; }
+}

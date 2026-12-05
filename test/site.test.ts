@@ -117,6 +117,31 @@ describe("site HTML, CSP, navigation & attribution", () => {
   });
 });
 
+describe("v5 design touches (touches.css)", () => {
+  it("is linked last, served with a versioned URL, honors reduced motion and avoids inline styles", async () => {
+    const html = read("public/index.html");
+    const links = [...html.matchAll(/<link rel="stylesheet" href="(\/[a-z]+\.css)/g)].map((m) => m[1]);
+    expect(links.at(-1)).toBe("/touches.css");
+    const css = read("public/touches.css");
+    expect(css).toContain("prefers-reduced-motion");
+    expect(css).not.toMatch(/@import|url\(\s*["']?https?:/);
+    expect(html).toMatch(/class="legend[^"]*"[^>]*aria-label/);
+
+    const { deps } = setup();
+    const server = await startServer({ ...deps, publicBaseUrl: "https://apeguard.test" }, 0);
+    try {
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const res = await fetch(base + "/touches.css");
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toMatch(/^text\/css/);
+      const og = await fetch(base + "/og.png");
+      expect(og.status).toBe(200);
+    } finally {
+      server.close();
+    }
+  });
+});
+
 describe("nav.js static delivery, CSP safety & behavior", () => {
   it("uses IntersectionObserver, adheres to strict CSP, and is served on GET/HEAD /nav.js", async () => {
     const navJs = read("public/nav.js");

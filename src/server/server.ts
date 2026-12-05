@@ -91,6 +91,7 @@ const STATIC: Record<string, [string, string, string?]> = {
   "/watchlist.css": ["watchlist.css", "text/css; charset=utf-8"],
   "/portfolio.js": ["portfolio.js", "text/javascript; charset=utf-8"],
   "/portfolio.css": ["portfolio.css", "text/css; charset=utf-8"],
+  "/touches.css": ["touches.css", "text/css; charset=utf-8"],
   "/report": ["report.html", "text/html; charset=utf-8"],
   "/report.html": ["report.html", "text/html; charset=utf-8"],
   "/report.js": ["report.js", "text/javascript; charset=utf-8"],
